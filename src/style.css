@@ -882,41 +882,25 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
 /* ---------- game picker ---------- */
 .home { display: flex; flex-direction: column; gap: 12px; }
 .home .tagline { text-align: center; }
-.cards-fold { display: flex; flex-direction: column; gap: 8px; }
-.cards-toggle, .cards-mini {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  text-align: left;
-  font-weight: 800;
+.home-level { display: flex; flex-direction: column; gap: 12px; }
+.home-level[hidden] { display: none !important; }
+.game-tile.cards-entry {
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'fan logo go' 'fan text go' 'fan meta go';
 }
-.cards-toggle {
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: rgba(255, 215, 94, 0.08);
-  border: 1px solid rgba(255, 215, 94, 0.4);
-  color: var(--gold);
-}
-.cards-toggle:hover, .cards-toggle:focus-visible { background: rgba(255, 215, 94, 0.16); }
-.cards-toggle:focus-visible, .game-tile:focus-visible, .cards-mini:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-.cards-chevron {
-  width: 0.45em;
-  height: 0.45em;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+.cards-go { grid-area: go; align-self: center; display: flex; padding-left: 8px; }
+.cards-go i {
+  display: block;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
   transform: rotate(-45deg);
-  transition: transform 0.15s ease;
-  flex: none;
 }
-.cards-fold.open .cards-chevron, .game-switch.cards-open .cards-chevron { transform: rotate(45deg); }
-.cards-title { font-size: 1rem; letter-spacing: 0.04em; }
-.cards-count { margin-left: auto; font-weight: 700; }
-.cards-games { display: flex; flex-direction: column; gap: 8px; }
-.cards-games[hidden] { display: none !important; }
+.logo.cards { background: #3d4a68; letter-spacing: 0.06em; }
+.game-tile:focus-visible, .back-home:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .game-switch { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 1; min-width: 0; }
-.cards-mini { width: auto; gap: 6px; }
-.cards-panel[hidden] { display: none !important; }
+.game-switch .seg[hidden] { display: none !important; }
 .opt-row:has(.game-switch) { gap: 12px; align-items: flex-start; }
 .game-tile {
   position: relative;
