@@ -882,6 +882,26 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
 /* ---------- game picker ---------- */
 .home { display: flex; flex-direction: column; gap: 12px; }
 .home .tagline { text-align: center; }
+.home-level { display: flex; flex-direction: column; gap: 12px; }
+.home-level[hidden] { display: none !important; }
+.game-tile.cards-entry {
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: 'fan logo go' 'fan text go' 'fan meta go';
+}
+.cards-go { grid-area: go; align-self: center; display: flex; padding-left: 8px; }
+.cards-go i {
+  display: block;
+  width: 0.5em;
+  height: 0.5em;
+  border-right: 2px solid var(--gold);
+  border-bottom: 2px solid var(--gold);
+  transform: rotate(-45deg);
+}
+.logo.cards { background: #3d4a68; letter-spacing: 0.06em; }
+.game-tile:focus-visible, .back-home:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.game-switch { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 1; min-width: 0; }
+.game-switch .seg[hidden] { display: none !important; }
+.opt-row:has(.game-switch) { gap: 12px; align-items: flex-start; }
 .game-tile {
   position: relative;
   display: grid;
@@ -2153,3 +2173,103 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
 .den-pill.pk-out { background: #33363a; color: #ddd; }
 .seat-panel.folded { opacity: 0.62; }
 .seat-panel.out { opacity: 0.42; }
+
+/* ---------- Bluff ---------- */
+
+.logo.bluff { background: #6b2d5b; letter-spacing: 0.08em; }
+#hud.bluff #piles, #hud.bluff #turn-controls, #hud.bluff #hint { display: none !important; }
+.bluff-banner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  pointer-events: none;
+  text-align: center;
+}
+.bluff-rank { font-size: clamp(1.4rem, 4vw, 2.4rem); font-weight: 900; letter-spacing: 0.08em; color: #f2d48a; line-height: 1; }
+.bluff-pile, .bluff-note { font-size: 0.78rem; font-weight: 700; color: rgba(255, 255, 255, 0.78); }
+.bluff-call { background: #8a2340; }
+.board.small .bluff-rank { font-size: 1.35rem; }
+
+/* ---------- Literature ---------- */
+
+.logo.literature { background: #1a5c45; letter-spacing: 0.04em; }
+#hud.literature #piles, #hud.literature #turn-controls, #hud.literature #hint { display: none !important; }
+.lit-board {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  pointer-events: none;
+  color: #f6f1e6;
+}
+.lit-scores { display: flex; gap: 8px; flex: none; }
+.lit-team {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.lit-team.me { border-color: rgba(242, 212, 138, 0.7); }
+.lit-team h3 { margin: 0 0 4px; font-size: 0.82rem; font-weight: 700; }
+.lit-team h3 b { font-variant-numeric: tabular-nums; }
+.lit-books { display: flex; flex-wrap: wrap; gap: 3px; }
+.lit-book { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-size: 0.68rem; font-weight: 700; }
+.lit-book.won { background: #e2c56a; color: #1a1400; }
+.lit-book.lost { opacity: 0.4; }
+.lit-book.dead { text-decoration: line-through; opacity: 0.55; }
+.lit-log {
+  flex: 1 1 auto;
+  min-height: 2.4em;
+  max-height: 9.5em;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+.lit-log .hit { color: #b7f0c6; }
+.lit-log .miss { color: #f3c0cb; }
+.lit-log .muted { opacity: 0.7; }
+.lit-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; pointer-events: auto; }
+.lit-actions .primary { align-self: flex-start; }
+.lit-asks { display: flex; flex-direction: column; gap: 4px; max-height: 8.6em; overflow: auto; pointer-events: auto; }
+.lit-ask-group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.lit-ask-label { font-size: 0.68rem; font-weight: 800; opacity: 0.75; min-width: 6.2em; }
+.lit-ask button {
+  pointer-events: auto;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.lit-ask { display: flex; flex-wrap: wrap; gap: 4px; }
+.lit-hint { font-size: 0.75rem; font-weight: 700; opacity: 0.85; }
+.lit-team-chip.t0 { background: #8a6a12; }
+.lit-team-chip.t1 { background: #1d3f86; }
+.board.literature.asking .seat-panel.askable { pointer-events: auto; cursor: pointer; }
+.board.literature .seat-panel.chosen { border-color: #e6b325; box-shadow: 0 0 0 2px rgba(230, 179, 37, 0.45); }
+.claim-grid { display: flex; flex-direction: column; gap: 6px; max-height: min(52vh, 420px); overflow: auto; }
+.claim-row, .lit-halves, .seat-pick .claim-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.claim-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.cardish { min-width: 3rem; font-weight: 800; }
+.cardish.mine { color: #e6b325; }
+.lit-halves { margin-bottom: 8px; }
+.lit-halves .on, .who.on { background: #e6b325; color: #1a1400; border-color: #e6b325; }
+.lit-final { display: flex; gap: 8px; }
+.lit-final .lit-team { flex: 1; }
+.board.small .lit-team h3 { font-size: 0.72rem; }
+.board.small .lit-book { font-size: 0.6rem; padding: 1px 4px; }
+.board.small .lit-log { font-size: 0.68rem; }
+@media (max-width: 640px) {
+  .lit-scores { gap: 4px; }
+  .lit-team { padding: 4px 6px; }
+  .claim-grid { max-height: 46vh; }
+}

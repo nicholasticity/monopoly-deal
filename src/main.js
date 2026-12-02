@@ -7,6 +7,14 @@ import { PoolView } from './render/pool-view.js';
 import { SudokuView } from './render/sudoku-view.js';
 import { LeastCountView } from './render/leastcount-view.js';
 import { PokerView } from './render/poker-view.js';
+import { BluffView } from './render/bluff-view.js';
+import { LiteratureView } from './render/literature-view.js';
+import * as BluffUI from './ui/bluff.js';
+import { BluffGame } from './bluff/engine.js';
+import { BluffAI } from './bluff/ai.js';
+import * as LiteratureUI from './ui/literature.js';
+import { LiteratureGame } from './literature/engine.js';
+import { LiteratureAI } from './literature/ai.js';
 import * as PokerUI from './ui/poker.js';
 import { PokerGame } from './poker/engine.js';
 import { PokerAI } from './poker/ai.js';
@@ -59,6 +67,8 @@ const views = {
   sudoku: new SudokuView(stage),
   leastcount: new LeastCountView(stage),
   poker: new PokerView(stage),
+  bluff: new BluffView(stage),
+  literature: new LiteratureView(stage),
 };
 let kind = null;
 let view = null;
@@ -124,6 +134,7 @@ hud.onGameInfo = () => {
   if (g?.kind === 'wordle') hud.overlay({ title: 'Scores', body: WordleUI.scoreTable(g.state, online ? online.seat : 0) });
   if (g?.kind === 'leastcount') hud.overlay({ title: 'Scores', body: LeastCountUI.scoreTable(g.state, online ? online.seat : 0) });
   if (g?.kind === 'poker') hud.overlay({ title: 'Stacks', body: PokerUI.stackTable(g.state, online ? online.seat : 0) });
+  if (g?.kind === 'literature') hud.overlay({ title: 'Half-suits', body: LiteratureUI.scoreboard(g.state, online ? online.seat : 0) });
 };
 hud.onNewGame = () => (online ? online.confirmLeave() : startFlow());
 hud.onStopGame = () => online?.confirmStop();
@@ -149,6 +160,18 @@ function updateStatus() {
     const { text, mine } = PokerUI.pokerStatus(state, 0);
     hud.setStatus(text, mine);
     hud.setGameInfo(PokerUI.gameInfo(state), 'Stacks');
+    return;
+  }
+  if (game.kind === 'bluff') {
+    const { text, mine } = BluffUI.bluffStatus(state, 0);
+    hud.setStatus(text, mine);
+    hud.setGameInfo(BluffUI.gameInfo(state));
+    return;
+  }
+  if (game.kind === 'literature') {
+    const { text, mine } = LiteratureUI.literatureStatus(state, 0);
+    hud.setStatus(text, mine);
+    hud.setGameInfo(LiteratureUI.gameInfo(state), 'Half-suits');
     return;
   }
   if (game.kind === 'sudoku') {
@@ -198,6 +221,8 @@ function newGame(opts) {
     sudoku: [SudokuGame, SudokuAI, SudokuUI.SudokuHuman],
     leastcount: [LeastCountGame, LeastCountAI, LeastCountUI.LeastCountHuman],
     poker: [PokerGame, PokerAI, PokerUI.PokerHuman],
+    bluff: [BluffGame, BluffAI, BluffUI.BluffHuman],
+    literature: [LiteratureGame, LiteratureAI, LiteratureUI.LiteratureHuman],
   }[kind];
   human = new Human(hud, view);
   const players = [{ name: opts.name || 'You', isHuman: true, controller: human }];
@@ -217,7 +242,7 @@ function newGame(opts) {
       cueLog(data.text, data.kind);
     } else if (type === 'toast') hud.toast(data.text, data.kind);
     // Call Bridge and Judgement: no chime for every card you play.
-    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
+    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
     // Bingo: players get ready one by one while everyone arranges. Wordle and Sudoku:
     // moves come in from everyone at once.
     else if (type === 'state' && ['bingo', 'wordle', 'sudoku'].includes(current.kind)) view.layout();
@@ -249,6 +274,10 @@ async function onGameOver(winner) {
     await hud.showResult(LeastCountUI.gameResult(finished.state, 0));
   } else if (finished.kind === 'poker') {
     await hud.showResult(PokerUI.gameResult(finished.state, 0));
+  } else if (finished.kind === 'bluff') {
+    await hud.showResult(BluffUI.gameResult(finished.state, 0));
+  } else if (finished.kind === 'literature') {
+    await hud.showResult(LiteratureUI.gameResult(finished.state, 0));
   } else {
     const sets = winner.piles.filter(R.isComplete).map((p) => p.color);
     const stats = `Finished on turn ${finished.state.turn} with ${[...new Set(sets)].length} complete sets.`;
@@ -302,7 +331,7 @@ async function startFlow(notice = null, home = false) {
   const opts = await hud.showStart({ ...settings, notice });
   if (opts.mode === 'home') return startFlow(null, true);
   // Pool's 1 vs 1 or 2 vs 2 is its own setting, not the other games' number of opponents.
-  const own = kind === 'pool' ? { opponents: settings.opponents, poolOpponents: opts.opponents } : {};
+  const own = kind === 'pool' ? { opponents: settings.opponents, poolOpponents: opts.opponents } : kind === 'literature' ? { opponents: settings.opponents, literatureOpponents: opts.opponents } : {};
   settings = { ...settings, ...opts, ...own, mode: opts.mode === 'solo' ? 'solo' : 'online' };
   localStorage.setItem('md-scoring', settings.scoring);
   localStorage.setItem('md-level', settings.level);
@@ -311,7 +340,7 @@ async function startFlow(notice = null, home = false) {
   localStorage.setItem('md-blinds', settings.blinds ?? blindsKey(DEFAULT_BLINDS));
   if (opts.mode === 'solo') {
     // Solo, the fantasy deck's guide comes before the deal, so nothing goes on behind it.
-    if (TRICK_GAMES.has(kind) || kind === 'poker') await hud.showFantasyGuide();
+    if (TRICK_GAMES.has(kind) || kind === 'poker' || kind === 'bluff' || kind === 'literature') await hud.showFantasyGuide();
     newGame(opts);
   }
   else goOnline(opts);

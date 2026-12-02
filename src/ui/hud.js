@@ -4,7 +4,7 @@ import { ACTIONS, buildDeck } from '../game/cards.js';
 import * as R from '../game/rules.js';
 import { buildDeck as playingDeck, SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, setDeckStyle, suitLook, rankName, restyle } from '../render/deck-style.js';
-import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES } from '../game/settings.js';
+import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, pickerLevels } from '../game/settings.js';
 import { buildDeck as leastCountDeck, ROUND_COUNTS, DEFAULT_ROUNDS, CAUGHT } from '../leastcount/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../poker/rules.js';
 import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
@@ -24,6 +24,8 @@ const BRANDS = {
   judgement: '<span class="logo judgement">JUDGEMENT</span>',
   leastcount: '<span class="logo leastcount">LEAST COUNT</span>',
   poker: '<span class="logo poker">POKER</span>',
+  bluff: '<span class="logo bluff">BLUFF</span>',
+  literature: '<span class="logo literature">LITERATURE</span>',
   pool: '<span class="logo pool">POOL</span>',
   bingo: '<span class="logo bingo">BINGO</span>',
   wordle: '<span class="logo wordle">WORDLE</span>',
@@ -183,7 +185,7 @@ export class Hud {
     this.brandEl.innerHTML = brand(kind);
     this.title = document.title = GAMES[kind].name;
     // Call Bridge and Judgement share their HUD pieces ("tricks").
-    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
+    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
     // The deck and discard counts come back with the next Monopoly Deal game.
     this.pilesEl.classList.add('idle');
     this.setGameInfo('');
@@ -681,8 +683,17 @@ export class Hud {
   showHome(current) {
     return new Promise((resolve) => {
       this.closeAll();
+      if (history.state?.mdHome === 'cards') {
+        try { history.replaceState(null, ''); } catch { /* the screen still works */ }
+      }
       const body = el('div', 'home');
-      body.appendChild(el('p', 'tagline', 'Pick a game. Each one plays against the computer or online with friends.'));
+      const top = el('div', 'home-level');
+      const cardsView = el('div', 'home-level');
+      top.appendChild(el('p', 'tagline', 'Pick a game. Each one plays against the computer or online with friends.'));
+      const back = el('button', 'ghost back-home', '← Games');
+      back.type = 'button';
+      back.title = 'Back to all games';
+      cardsView.append(back, el('p', 'tagline', 'Pick a card game.'));
       const deal = buildDeck();
       const playing = playingDeck();
       const looks = {
@@ -691,8 +702,12 @@ export class Hud {
         judgement: ['clubs-7', 'diamonds-11', 'hearts-14'].map((key) => playing.find((c) => c.key === key)),
         leastcount: ['hearts-14', 'spades-2', 'joker-red'].map((key) => leastCountDeck().find((c) => c.key === key)),
         poker: ['spades-14', 'hearts-14', 'diamonds-13'].map((key) => playing.find((c) => c.key === key)),
+        bluff: ['spades-14', 'hearts-14', 'diamonds-14'].map((key) => playing.find((c) => c.key === key)),
+        literature: ['hearts-14', 'hearts-13', 'hearts-12'].map((key) => playing.find((c) => c.key === key)),
+        cards: ['spades-14', 'hearts-13', 'diamonds-12'].map((key) => playing.find((c) => c.key === key)),
       };
-      for (const [kind, info] of Object.entries(GAMES)) {
+      const tileFor = (kind) => {
+        const info = GAMES[kind];
         const tile = el('button', `game-tile${kind === current ? ' last' : ''}`);
         const fan = tile.appendChild(el('span', 'tile-fan'));
         if (looks[kind]) for (const card of looks[kind]) fan.appendChild(thumb(card, { flipped: false }));
@@ -700,15 +715,73 @@ export class Hud {
         tile.appendChild(el('span', 'start-logo', brand(kind)));
         tile.appendChild(el('span', 'tile-text', esc(info.tagline)));
         // Wordle and Sudoku can be played alone too.
-        const players = kind === 'wordle' || kind === 'sudoku' ? '1–5 players, up to 8 online' : '2–5 players, up to 8 online';
+        const players = kind === 'literature' ? '6 or 8 players, two teams'
+          : kind === 'wordle' || kind === 'sudoku' ? '1–5 players, up to 8 online' : '2–5 players, up to 8 online';
         tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2 or 4 players (1 vs 1 or 2 vs 2)' : players));
-        tile.addEventListener('click', () => {
-          close();
-          resolve(kind);
-        });
-        body.appendChild(tile);
+        tile.addEventListener('click', () => finish(kind));
+        return tile;
+      };
+      const { top: topKeys, cards: cardKeys } = pickerLevels();
+      let cardsTile = null;
+      for (const key of topKeys) {
+        if (key === 'cards') {
+          cardsTile = el('button', 'game-tile cards-entry');
+          cardsTile.type = 'button';
+          const fan = cardsTile.appendChild(el('span', 'tile-fan'));
+          for (const card of looks.cards) fan.appendChild(thumb(card, { flipped: false }));
+          cardsTile.appendChild(el('span', 'start-logo', '<span class="logo cards">CARDS</span>'));
+          cardsTile.appendChild(el('span', 'tile-text', 'Call Bridge, Judgement, Least Count, Poker, Bluff and Literature.'));
+          cardsTile.appendChild(el('span', 'cards-go', '<i aria-hidden="true"></i>'));
+          cardsTile.addEventListener('click', () => show('cards', { focus: true }));
+          top.appendChild(cardsTile);
+        } else top.appendChild(tileFor(key));
       }
-      const { close } = this.modal({ title: 'What shall we play?', body, cancelable: false });
+      for (const key of cardKeys) cardsView.appendChild(tileFor(key));
+      body.append(top, cardsView);
+      let heading = null;
+      let boxEl = null;
+      let pushed = false;
+      const show = (next, { fromPop = false, focus = false } = {}) => {
+        const cardsOn = next === 'cards';
+        top.hidden = cardsOn;
+        cardsView.hidden = !cardsOn;
+        if (cardsOn) top.setAttribute('inert', '');
+        else top.removeAttribute('inert');
+        if (cardsOn) cardsView.removeAttribute('inert');
+        else cardsView.setAttribute('inert', '');
+        if (heading) heading.textContent = cardsOn ? 'Cards' : 'What shall we play?';
+        if (cardsOn) {
+          this.cancelTop = () => show('top', { focus: true });
+          if (!fromPop && !pushed) {
+            try { history.pushState({ mdHome: 'cards' }, ''); pushed = true; } catch { /* keep the screen anyway */ }
+          } else pushed = true;
+        } else {
+          this.cancelTop = null;
+          if (!fromPop && pushed) {
+            pushed = false;
+            history.back();
+          } else pushed = false;
+        }
+        if (boxEl) boxEl.scrollTop = 0;
+        if (focus) (cardsOn ? back : cardsTile)?.focus();
+      };
+      const onPop = () => show(history.state?.mdHome === 'cards' ? 'cards' : 'top', { fromPop: true, focus: true });
+      window.addEventListener('popstate', onPop);
+      const finish = (kind) => {
+        window.removeEventListener('popstate', onPop);
+        if (pushed) {
+          pushed = false;
+          history.back();
+        }
+        this.cancelTop = null;
+        close();
+        resolve(kind);
+      };
+      back.addEventListener('click', () => show('top', { focus: true }));
+      show('top');
+      const { close, box } = this.modal({ title: 'What shall we play?', body, cancelable: false });
+      heading = box.querySelector('h2');
+      boxEl = box;
     });
   }
 
@@ -720,11 +793,12 @@ export class Hud {
       // pool is one on one, or two against two (you and a bot partner); the other games
       // need opponents.
       const pool = this.game === 'pool';
+      const literature = this.game === 'literature';
       const sudoku = this.game === 'sudoku';
-      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : pool ? [1, 3] : [1, 2, 3, 4];
-      const opponents = pool ? (defaults.poolOpponents === 3 ? 3 : 1) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
-      const oppLabel = (n) => (pool ? (n === 1 ? '1 vs 1' : '2 vs 2') : n || 'None');
-      const oppTitle = (n) => (!n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool && n === 3 ? ' title="You and a bot partner against two bots"' : '');
+      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : pool ? [1, 3] : literature ? [5, 7] : [1, 2, 3, 4];
+      const opponents = pool ? (defaults.poolOpponents === 3 ? 3 : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
+      const oppLabel = (n) => (pool ? (n === 1 ? '1 vs 1' : '2 vs 2') : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
+      const oppTitle = (n) => (!n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool && n === 3 ? ' title="You and a bot partner against two bots"' : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
       const body = el('div', 'start');
       body.innerHTML = `
@@ -736,7 +810,7 @@ export class Hud {
         <label>Your name <input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></label>
         <div class="opt-row" id="opt-deck-row"><span>Cards</span><div class="seg" id="opt-deck">${Object.entries(DECK_STYLES).map(([k, d]) => `<button data-v="${k}" class="${k === deckStyle() ? 'on' : ''}">${d.name}</button>`).join('')}</div></div>
         <div class="start-solo">
-          <div class="opt-row"><span>${pool ? 'Players' : 'Opponents'}</span><div class="seg" id="opt-opp">${counts.map((n) => `<button data-v="${n}" class="${n === opponents ? 'on' : ''}"${oppTitle(n)}>${oppLabel(n)}</button>`).join('')}</div></div>
+          <div class="opt-row"><span>${pool || literature ? 'Players' : 'Opponents'}</span><div class="seg" id="opt-opp">${counts.map((n) => `<button data-v="${n}" class="${n === opponents ? 'on' : ''}"${oppTitle(n)}>${oppLabel(n)}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-scoring-row"><span>Scoring</span><div class="seg" id="opt-scoring">${Object.entries(SCORING).map(([k, s]) => `<button data-v="${k}" class="${k === (SCORING[defaults.scoring] ? defaults.scoring : DEFAULT_SCORING) ? 'on' : ''}" title="${s.hint}">${s.name}</button>`).join('')}</div></div>
           <p class="muted small" id="opt-scoring-hint"></p>
           <div class="opt-row" id="opt-words-row"><span>Words</span><div class="seg" id="opt-words">${WORD_COUNTS.map((n) => `<button data-v="${n}" class="${n === defaults.words ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -906,11 +980,11 @@ export class Hud {
 
   showRules() {
     const body = el('div', 'rules');
-    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES }[this.game] ?? DEAL_RULES;
+    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES, bluff: BLUFF_RULES, literature: LITERATURE_RULES }[this.game] ?? DEAL_RULES;
     if (this.game === 'poker') body.querySelector('.pk-ranks-slot')?.replaceWith(handRankings());
     if (deckStyle() === 'colours' && PLAYING_CARD_GAMES.has(this.game)) body.prepend(colourOrderNote(this.game));
     // The fantasy deck's guide stays here after "Don't show this again".
-    if ((TRICK_GAMES.has(this.game) || this.game === 'poker') && deckStyle() === 'fantasy') {
+    if ((TRICK_GAMES.has(this.game) || ['poker', 'bluff', 'literature'].includes(this.game)) && deckStyle() === 'fantasy') {
       body.appendChild(el('p', null, '<b>The fantasy deck</b>'));
       body.appendChild(fantasyGuide());
     }
@@ -1005,12 +1079,39 @@ const LEASTCOUNT_RULES = `
       </ul>
       <p class="muted">Tip: the fewer cards the others hold, the riskier a Show. Your hand's worth shows in your bar, and the round counter in the top bar opens the scores.</p>`;
 
+const BLUFF_RULES = `
+      <p><b>Goal:</b> be the first to play your last card.</p>
+      <ul>
+        <li>The whole deck is dealt. The player with the <b>ace of spades</b> leads, and the first call is <b>aces</b>. The call then goes 2, 3, and on through the king, then aces again.</li>
+        <li>On your turn, lay <b>1 to 4 cards</b> face down and call them that rank. They do not have to be. Tap the cards (they lift), then <b>Play</b>.</li>
+        <li>Anyone else, starting on your left, may call <b>Bluff!</b> or pass. The first call is the one that counts.</li>
+        <li>If the cards are not all that rank, you pick up the whole pile. If they are, the player who called picks it up.</li>
+        <li>Play then moves on, and the call moves to the next rank. If nobody calls and you have no cards left, you win. A truthful last play wins too, even if someone calls.</li>
+      </ul>
+      <p class="muted">Two to five play against the computer, and up to eight online. You have 45 seconds to lay cards and 20 seconds to call or pass.</p>`;
+
+const LITERATURE_RULES = `
+      <p><b>Goal:</b> as a team, score more <b>half-suits</b> than the other team. Six play as two teams of three; eight play four against four. Teams sit alternately. Empty seats fill with bots.</p>
+      <ul>
+        <li>The eights are removed, leaving 48 cards. Each suit splits into a <b>low</b> half (2–7) and a <b>high</b> half (9, 10, jack, queen, king, ace).</li>
+        <li>All the cards are dealt. The dealer asks first. Ask one opponent for one exact card. You must already hold a different card of that half-suit, and you cannot ask for a card in your own hand, or ask a teammate.</li>
+        <li>If they have it, they pass it to you face up and you ask again. If they do not, it becomes their turn.</li>
+        <li><b>Claim:</b> on your turn, name a half-suit and which teammate holds each of its six cards. The right seats score it for your team. The right team in the wrong seats sets it aside, and neither team scores it. If the other team holds any card of it, they score it.</li>
+        <li>The scoreboard in the middle shows every half-suit, and the list under it is every question so far. Card counts are public. You may not write anything down.</li>
+        <li>When one team has no cards left, the team that still has cards claims whatever remains. If the turn is with the team that is out, that player chooses who on the other team makes those claims.</li>
+      </ul>
+      <p class="muted">The team with more half-suits wins. Four each is a tie. Online you have 60 seconds to ask or claim.</p>`;
+
 // One line on the Colours deck, in the games whose rules talk about rank order.
 function colourOrderNote(game) {
   const suits = 'Suits are colours only: <b>yellow</b>, <b>red</b>, <b>green</b> and <b>blue</b>, with no symbols.';
   const text = game === 'leastcount'
     ? `<b>Colours deck:</b> the face cards read <b>D, C, B, A</b> (jack, queen, king, ace). Points are unchanged: <b>A 1</b>, 2–10 as marked, <b>D 11, C 12, B 13</b>. ${suits}`
-    : game === 'judgement'
+    : game === 'bluff'
+      ? `<b>Colours deck:</b> the call still runs <b>A</b>, then <b>2–10, D, C, B</b> (ace, then on to the king). ${suits}`
+      : game === 'literature'
+        ? `<b>Colours deck:</b> a low half-suit is <b>2–7</b> and a high half-suit is <b>9, 10, D, C, B, A</b>. ${suits}`
+        : game === 'judgement'
       ? `<b>Colours deck:</b> ranks run <b>2–10, D, C, B, A</b>, with A highest (D for jack, C for queen, B for king). Trump turns go yellow, blue, green, red, then no trumps. ${suits}`
       : `<b>Colours deck:</b> ranks run <b>2–10, D, C, B, A</b>, with A highest (D for jack, C for queen, B for king). ${suits}`;
   return el('p', null, text);
