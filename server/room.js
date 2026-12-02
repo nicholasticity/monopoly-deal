@@ -26,6 +26,10 @@ import { LeastCountAI } from '../src/leastcount/ai.js';
 import { ROUND_COUNTS, DEFAULT_ROUNDS } from '../src/leastcount/rules.js';
 import { PokerGame } from '../src/poker/engine.js';
 import { PokerAI } from '../src/poker/ai.js';
+import { BluffGame } from '../src/bluff/engine.js';
+import { BluffAI } from '../src/bluff/ai.js';
+import { LiteratureGame } from '../src/literature/engine.js';
+import { LiteratureAI } from '../src/literature/ai.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
 import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
@@ -65,7 +69,7 @@ const TALK_MAX_MS = 60_000;
 const cleanTitle = (t) => String(t).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const ACTION_KINDS = new Set(['bank', 'property', 'moveWild', 'rent', 'action', 'end']);
 // Each game's engine and bot.
-const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI] };
+const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI], bluff: [BluffGame, BluffAI], literature: [LiteratureGame, LiteratureAI] };
 // Decisions everyone makes at the same time (Bingo grids, Wordle guesses, Sudoku
 // numbers): each player sees only their own clock.
 const TOGETHER = new Set(['arrange', 'guess', 'cell']);
@@ -582,11 +586,25 @@ export class Room {
   // pool is two, or four as two teams. The rest watch.
   seatCount() {
     const n = Math.min(this.members.length, MAX_PLAYERS);
-    return this.kind === 'pool' ? Math.min(n, seatsFor(n)) : n;
+    if (this.kind === 'pool') return Math.min(n, seatsFor(n));
+    if (this.kind === 'literature') return n > 6 ? Math.min(n, 8) : n;
+    return n;
+  }
+
+  // Literature needs six or eight. Empty seats fill with bots: up to six, or up to eight once seven are already here.
+  fillLiterature() {
+    if (this.kind !== 'literature') return;
+    const target = this.members.length > 6 ? 8 : 6;
+    while (this.members.length < target) {
+      const used = new Set(this.members.map((x) => x.name));
+      const name = BOT_NAMES.find((n) => !used.has(n)) || this.uniqueName('Bot');
+      this.members.push({ id: ++this.seq, kind: 'bot', name, seat: -1, away: false, left: false });
+    }
   }
 
   start(m) {
     if (!this.isHost(m) || this.status !== 'lobby') return;
+    this.fillLiterature();
     const seated = this.members.slice(0, this.seatCount());
     if (seated.length < 2) return;
     const [Engine, Bot] = ENGINES[this.kind];
@@ -688,7 +706,7 @@ export class Room {
         break;
       case 'gameover': {
         const w = data.winner;
-        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker'].includes(game.kind)) {
+        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature'].includes(game.kind)) {
           this.broadcast({ type: 'gameover', winnerId: w.id, winnerIds: data.winners.map((p) => p.id) });
           break;
         }
@@ -960,6 +978,37 @@ class SeatController {
       return { throw: ids, take: x.take === 'deck' ? 'deck' : v.real(x.take) };
     };
     return this.room.ask(this.m, 'throw', {}, () => this.m.ai.chooseThrow(game, me), parse);
+  }
+
+  // Bluff. The engine checks the cards, and the call, and has the bot play if they won't do.
+  layCards(game, me) {
+    const v = this.viewer;
+    const parse = (x) => (x && Array.isArray(x.cards) ? { cards: x.cards.slice(0, 4).map((a) => v.real(a)) } : null);
+    return this.room.ask(this.m, 'lay', {}, () => this.m.ai.layCards(game, me), parse);
+  }
+
+  callBluff(game, me) {
+    return this.room.ask(this.m, 'doubt', {}, () => this.m.ai.callBluff(game, me), (v) => (typeof v === 'boolean' ? v : null));
+  }
+
+  // Literature. The engine checks the question or the claim, and the seat.
+  chooseLiterature(game, me) {
+    const parse = (v) => {
+      if (!v || typeof v !== 'object') return null;
+      if (v.type === 'ask') return { type: 'ask', target: Number.isInteger(v.target) ? v.target : null, suit: typeof v.suit === 'string' ? v.suit : '', rank: Number.isInteger(v.rank) ? v.rank : null };
+      if (v.type === 'claim' && v.holders && typeof v.holders === 'object') {
+        const holders = {};
+        for (const [key, id] of Object.entries(v.holders).slice(0, 8)) if (typeof key === 'string' && Number.isInteger(id)) holders[key] = id;
+        return { type: 'claim', half: typeof v.half === 'string' ? v.half : '', holders };
+      }
+      if (v.type === 'pass') return { type: 'pass' };
+      return null;
+    };
+    return this.room.ask(this.m, 'lit', {}, () => this.m.ai.chooseLiterature(game, me), parse);
+  }
+
+  chooseSeat(game, me, ids) {
+    return this.room.ask(this.m, 'seat', { ids }, () => this.m.ai.chooseSeat(game, me, ids), (v) => (Number.isInteger(v) ? v : null));
   }
 
   // Poker. The engine checks the action and has the bot play if it won't do.

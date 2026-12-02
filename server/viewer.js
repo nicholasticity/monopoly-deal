@@ -208,6 +208,48 @@ export class Viewer {
         cards,
       };
     }
+    if (game.kind === 'bluff') {
+      // Your own hand only. The pile stays face down, except the cards just laid,
+      // which turn up when someone calls bluff.
+      const face = new Set(state.phase === 'reveal' ? (state.lastPlay?.cards ?? []).map((c) => c.id) : []);
+      return {
+        players: state.players.map((p) => ({ id: p.id, hand: p.hand.map((c) => ref(c, p.id === this.seat)) })),
+        pile: state.pile.map((c) => ref(c, face.has(c.id))),
+        lastPlay: state.lastPlay && { playerId: state.lastPlay.playerId, rank: state.lastPlay.rank, cards: state.lastPlay.cards.map((c) => ref(c, face.has(c.id))) },
+        rank: state.rank,
+        current: state.current,
+        actor: state.actor,
+        phase: state.phase,
+        truthful: state.truthful,
+        caller: state.caller,
+        lays: state.lays,
+        handSize: state.handSize,
+        winners: state.winners.map((p) => p.id),
+        cards,
+      };
+    }
+    if (game.kind === 'literature') {
+      // Your own hand only. The card being handed over is face up for everyone,
+      // and every question and scored half-suit is public.
+      return {
+        players: state.players.map((p) => ({
+          id: p.id,
+          team: p.team,
+          hand: p.hand.map((c) => ref(c, p.id === this.seat || c === state.shown)),
+        })),
+        shown: state.shown ? ref(state.shown, true) : null,
+        books: state.books,
+        questions: state.questions,
+        scores: state.scores,
+        forced: state.forced,
+        dealer: state.dealer,
+        current: state.current,
+        phase: state.phase,
+        handSize: state.handSize,
+        winners: state.winners.map((p) => p.id),
+        cards,
+      };
+    }
     if (game.kind === 'callbridge' || game.kind === 'judgement') {
       // Call Bridge and Judgement. Only your own hand is private; cards played to a
       // trick stay face up.

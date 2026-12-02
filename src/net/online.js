@@ -9,6 +9,10 @@ import { PoolMirror } from './pool-mirror.js';
 import { SudokuMirror } from './sudoku-mirror.js';
 import { LeastCountMirror } from './leastcount-mirror.js';
 import { PokerMirror } from './poker-mirror.js';
+import { BluffMirror } from './bluff-mirror.js';
+import { LiteratureMirror } from './literature-mirror.js';
+import * as BluffUI from '../ui/bluff.js';
+import * as LiteratureUI from '../ui/literature.js';
 import * as LeastCountUI from '../ui/leastcount.js';
 import * as PokerUI from '../ui/poker.js';
 import * as SudokuUI from '../ui/sudoku.js';
@@ -203,7 +207,7 @@ export class OnlineSession {
         this.hud.toast(msg.text, msg.kind);
         break;
       case 'turn':
-        if (msg.playerId === this.seat) this.hud.yourTurn(msg.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast }[this.kind] ?? turnToast)(msg.what) : undefined);
+        if (msg.playerId === this.seat) this.hud.yourTurn(msg.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast }[this.kind] ?? turnToast)(msg.what) : undefined);
         break;
       case 'round':
         this.onRound(msg);
@@ -310,7 +314,7 @@ export class OnlineSession {
       this.gameNo = msg.gameNo;
       this.seat = msg.you;
       this.setKind(msg.kind);
-      const Mirror = TRICK_GAMES.has(this.kind) ? TrickMirror : ({ bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, leastcount: LeastCountMirror, poker: PokerMirror }[this.kind] ?? MirrorGame);
+      const Mirror = TRICK_GAMES.has(this.kind) ? TrickMirror : ({ bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, leastcount: LeastCountMirror, poker: PokerMirror, bluff: BluffMirror, literature: LiteratureMirror }[this.kind] ?? MirrorGame);
       this.mirror = new Mirror(msg.seats, msg.you, this.kind);
       this.needsAttach = true;
       this.waiting = null;
@@ -321,7 +325,7 @@ export class OnlineSession {
       if (!this.justJoined) this.hud.clearLog();
       // The fantasy deck's guide when a game starts (not on a rejoin). The game goes on
       // meanwhile; the guide sits above the prompts.
-      if ((TRICK_GAMES.has(this.kind) || this.kind === 'poker') && !this.justJoined) this.hud.showFantasyGuide();
+      if ((TRICK_GAMES.has(this.kind) || ['poker', 'bluff', 'literature'].includes(this.kind)) && !this.justJoined) this.hud.showFantasyGuide();
     }
     this.inGame = true;
     this.gameoverOpen = false;
@@ -370,7 +374,7 @@ export class OnlineSession {
     if (this.req?.id === msg.reqId) return;
     this.dropRequest();
     const g = this.mirror;
-    const Human = TRICK_GAMES.has(g.kind) ? TrickHuman : ({ bingo: BingoUI.BingoHuman, wordle: WordleUI.WordleHuman, pool: PoolUI.PoolHuman, sudoku: SudokuUI.SudokuHuman, leastcount: LeastCountUI.LeastCountHuman, poker: PokerUI.PokerHuman }[g.kind] ?? HumanController);
+    const Human = TRICK_GAMES.has(g.kind) ? TrickHuman : ({ bingo: BingoUI.BingoHuman, wordle: WordleUI.WordleHuman, pool: PoolUI.PoolHuman, sudoku: SudokuUI.SudokuHuman, leastcount: LeastCountUI.LeastCountHuman, poker: PokerUI.PokerHuman, bluff: BluffUI.BluffHuman, literature: LiteratureUI.LiteratureHuman }[g.kind] ?? HumanController);
     const human = new Human(this.hud, this.view);
     const req = { id: msg.reqId, kind: msg.kind };
     this.req = req;
@@ -421,6 +425,18 @@ export class OnlineSession {
       case 'act':
         value = await human.chooseAction(g, me);
         break;
+      case 'lay':
+        value = await human.layCards(g, me);
+        break;
+      case 'doubt':
+        value = await human.callBluff(g, me);
+        break;
+      case 'lit':
+        value = await human.chooseLiterature(g, me);
+        break;
+      case 'seat':
+        value = await human.chooseSeat(g, me, a.ids);
+        break;
       default:
         return;
     }
@@ -460,10 +476,10 @@ export class OnlineSession {
     const winner = state?.players[msg.winnerId];
     if (!winner) return;
     this.gameoverOpen = true;
-    if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker'].includes(this.mirror.kind)) {
+    if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature'].includes(this.mirror.kind)) {
       state.winners = msg.winnerIds.map((id) => state.players[id]);
       state.phase = 'over';
-      const result = ({ bingo: BingoUI.gameResult, wordle: WordleUI.gameResult, pool: PoolUI.gameResult, sudoku: SudokuUI.gameResult, leastcount: LeastCountUI.gameResult, poker: PokerUI.gameResult }[this.mirror.kind] ?? gameResult)(state, this.seat);
+      const result = ({ bingo: BingoUI.gameResult, wordle: WordleUI.gameResult, pool: PoolUI.gameResult, sudoku: SudokuUI.gameResult, leastcount: LeastCountUI.gameResult, poker: PokerUI.gameResult, bluff: BluffUI.gameResult, literature: LiteratureUI.gameResult }[this.mirror.kind] ?? gameResult)(state, this.seat);
       await this.hud.showResult({ ...result, buttonLabel: 'Back to lobby' });
     } else {
       await this.hud.showGameOver(winner, winner.id === this.seat, msg.stats, 'Back to lobby');
@@ -617,6 +633,18 @@ export class OnlineSession {
       const { text, mine } = PokerUI.pokerStatus(state, this.seat);
       this.hud.setStatus((mine || state.phase === 'over' ? '' : watching) + text + (state.phase === 'over' ? '' : clock), mine);
       this.hud.setGameInfo(PokerUI.gameInfo(state), 'Stacks');
+      return;
+    }
+    if (this.mirror.kind === 'bluff') {
+      const { text, mine } = BluffUI.bluffStatus(state, this.seat);
+      this.hud.setStatus((mine || state.phase === 'over' ? '' : watching) + text + (state.phase === 'over' ? '' : clock), mine);
+      this.hud.setGameInfo(BluffUI.gameInfo(state));
+      return;
+    }
+    if (this.mirror.kind === 'literature') {
+      const { text, mine } = LiteratureUI.literatureStatus(state, this.seat);
+      this.hud.setStatus((mine || state.phase === 'over' ? '' : watching) + text + (state.phase === 'over' ? '' : clock), mine);
+      this.hud.setGameInfo(LiteratureUI.gameInfo(state), 'Half-suits');
       return;
     }
     // Sudoku's clock is on the table too.

@@ -169,10 +169,11 @@ export class Lobby {
     this.blindsRow.append(el('span', null, 'Blinds'), this.blindsSeg);
     // Pool: who plays.
     this.poolHint = el('p', 'muted small pool-hint', 'Pool is one on one, or two against two with four players (partners alternate). Anyone else watches.');
+    this.litHint = el('p', 'muted small pool-hint', 'Literature is six players, two teams of three, or eight as four against four. Empty seats fill with bots.');
     this.startBtn = el('button', 'primary big', 'Start game');
     this.startBtn.addEventListener('click', () => this.actions.start());
     this.waitEl = el('p', 'muted waiting-host');
-    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.stackRow, this.blindsRow, this.poolHint, this.startBtn, this.waitEl);
+    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.stackRow, this.blindsRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
 
     const right = el('div', 'lobby-right');
     right.appendChild(el('div', 'section-title', 'Chat'));
@@ -259,6 +260,7 @@ export class Lobby {
     const wordle = room.game === 'wordle';
     this.wordsRow.style.display = wordle ? '' : 'none';
     this.poolHint.style.display = room.game === 'pool' ? '' : 'none';
+    this.litHint.style.display = room.game === 'literature' ? '' : 'none';
     const judgement = room.game === 'judgement';
     this.scoringRow.style.display = this.scoringHint.style.display = judgement ? '' : 'none';
     this.scoringHint.textContent = SCORING[room.scoring]?.hint ?? '';
@@ -276,10 +278,10 @@ export class Lobby {
     this.gameSelect.value = room.game;
     this.gameSelect.disabled = !host || room.status !== 'lobby';
     this.startBtn.style.display = host ? '' : 'none';
-    this.startBtn.disabled = players < 2 || room.status !== 'lobby';
+    this.startBtn.disabled = (room.game === 'literature' ? players < 1 : players < 2) || room.status !== 'lobby';
     const hostName = room.members.find((m) => m.id === room.hostId)?.name ?? 'the host';
     this.waitEl.textContent = host
-      ? players < 2 ? 'You need at least one more player — invite a friend or add a bot.' : ''
+      ? (room.game === 'literature' || players >= 2) ? '' : 'You need at least one more player — invite a friend or add a bot.'
       : room.status === 'playing' ? 'A game is in progress…' : `Waiting for ${hostName} to start the game…`;
   }
 
