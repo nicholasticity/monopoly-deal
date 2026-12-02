@@ -1,5 +1,5 @@
 // Pre-game room screen: invite link, seats, host controls and chat.
-import { GAMES } from '../game/settings.js';
+import { GAMES, CARD_GAMES, readCardsOpen, writeCardsOpen } from '../game/settings.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { SCORING } from '../judgement/rules.js';
 import { LEVELS } from '../sudoku/rules.js';
@@ -87,22 +87,49 @@ export class Lobby {
     this.addBotBtn = el('button', 'ghost add-bot', '+ Add a bot');
     this.addBotBtn.addEventListener('click', () => this.actions.addBot());
     const gameRow = el('div', 'opt-row');
-    this.gameSeg = el('div', 'seg games');
+    // Card games sit behind one Cards button, same as the picker. The phone
+    // dropdown groups them instead, since a closed list can't fold a section.
+    this.gameSeg = el('div', 'game-switch');
+    const gameTop = el('div', 'seg games');
+    const gameCards = el('div', 'seg games cards-panel');
+    this.cardsBtn = el('button', 'cards-mini');
+    this.cardsBtn.type = 'button';
+    this.cardsBtn.innerHTML = '<span class="cards-chevron" aria-hidden="true"></span><span>Cards</span>';
+    this.cardsBtn.setAttribute('aria-controls', 'lobby-cards');
+    gameCards.id = 'lobby-cards';
+    this.cardsPanel = gameCards;
+    const applyCards = (open, remember) => {
+      this.cardsPanel.hidden = !open;
+      if (open) this.cardsPanel.removeAttribute('inert');
+      else this.cardsPanel.setAttribute('inert', '');
+      this.cardsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      this.gameSeg.classList.toggle('cards-open', open);
+      if (remember) writeCardsOpen(open);
+    };
+    this.cardsBtn.addEventListener('click', () => applyCards(this.cardsBtn.getAttribute('aria-expanded') !== 'true', true));
+    this.setCardsOpen = (open) => applyCards(open, false);
+    applyCards(false, false);
+    const cardsGroup = el('optgroup');
+    cardsGroup.label = 'Cards';
+    const loose = [];
     for (const [kind, g] of Object.entries(GAMES)) {
       const b = el('button', null, g.name);
       b.dataset.v = kind;
       b.addEventListener('click', () => this.isHost && this.actions.game(kind));
-      this.gameSeg.appendChild(b);
+      (CARD_GAMES.has(kind) ? gameCards : gameTop).appendChild(b);
+      const o = el('option', null, g.name);
+      o.value = kind;
+      if (CARD_GAMES.has(kind)) cardsGroup.appendChild(o);
+      else loose.push(o);
     }
+    gameTop.appendChild(this.cardsBtn);
+    this.gameSeg.append(gameTop, gameCards);
     // On phones a dropdown instead of the buttons, which wrap untidily there (style.css
     // shows one or the other).
     this.gameSelect = el('select', 'game-select');
     this.gameSelect.setAttribute('aria-label', 'Game');
-    for (const [kind, g] of Object.entries(GAMES)) {
-      const o = el('option', null, g.name);
-      o.value = kind;
-      this.gameSelect.appendChild(o);
-    }
+    this.gameSelect.appendChild(cardsGroup);
+    for (const o of loose) this.gameSelect.appendChild(o);
     this.gameSelect.addEventListener('change', () => this.isHost && this.actions.game(this.gameSelect.value));
     gameRow.append(el('span', null, 'Game'), this.gameSeg, this.gameSelect);
     // Wordle: how many words a game is.
@@ -268,8 +295,14 @@ export class Lobby {
     this.roundsRow.style.display = room.game === 'leastcount' ? '' : 'none';
     const poker = room.game === 'poker';
     this.stackRow.style.display = this.blindsRow.style.display = poker ? '' : 'none';
+    if (!this.cardsReady) {
+      this.setCardsOpen(readCardsOpen(room.game));
+      this.cardsReady = true;
+    }
+    this.cardsBtn.classList.toggle('on', this.cardsPanel.hidden && CARD_GAMES.has(room.game));
     for (const [seg, value] of [[this.gameSeg, room.game], [this.wordsSeg, String(room.words)], [this.scoringSeg, room.scoring], [this.levelSeg, room.level], [this.roundsSeg, String(room.rounds)], [this.stackSeg, String(room.stack)], [this.blindsSeg, room.blinds]]) {
-      for (const b of seg.children) {
+      const buttons = seg === this.gameSeg ? seg.querySelectorAll('button[data-v]') : seg.children;
+      for (const b of buttons) {
         b.classList.toggle('on', b.dataset.v === value);
         b.disabled = (!host || room.status !== 'lobby') && b.dataset.v !== value;
       }

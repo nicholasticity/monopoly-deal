@@ -4,7 +4,7 @@ import { ACTIONS, buildDeck } from '../game/cards.js';
 import * as R from '../game/rules.js';
 import { buildDeck as playingDeck, SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, setDeckStyle, suitLook, rankName, restyle } from '../render/deck-style.js';
-import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES } from '../game/settings.js';
+import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, CARD_GAMES, readCardsOpen, writeCardsOpen } from '../game/settings.js';
 import { buildDeck as leastCountDeck, ROUND_COUNTS, DEFAULT_ROUNDS, CAUGHT } from '../leastcount/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../poker/rules.js';
 import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
@@ -696,7 +696,7 @@ export class Hud {
         bluff: ['spades-14', 'hearts-14', 'diamonds-14'].map((key) => playing.find((c) => c.key === key)),
         literature: ['hearts-14', 'hearts-13', 'hearts-12'].map((key) => playing.find((c) => c.key === key)),
       };
-      for (const [kind, info] of Object.entries(GAMES)) {
+      const tileFor = (kind, info) => {
         const tile = el('button', `game-tile${kind === current ? ' last' : ''}`);
         const fan = tile.appendChild(el('span', 'tile-fan'));
         if (looks[kind]) for (const card of looks[kind]) fan.appendChild(thumb(card, { flipped: false }));
@@ -711,7 +711,37 @@ export class Hud {
           close();
           resolve(kind);
         });
-        body.appendChild(tile);
+        return tile;
+      };
+      // Card games share one section so the list stays short. It opens when the
+      // game you last played is one of them, and the choice is remembered.
+      const section = el('div', `cards-fold${readCardsOpen(current) ? ' open' : ''}`);
+      const toggle = el('button', 'cards-toggle');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-controls', 'cards-games');
+      toggle.innerHTML = `<span class="cards-chevron" aria-hidden="true"></span><span class="cards-title">Cards</span><span class="cards-count muted">${CARD_GAMES.size} games</span>`;
+      const panel = el('div', 'cards-games');
+      panel.id = 'cards-games';
+      const applyOpen = (open) => {
+        section.classList.toggle('open', open);
+        panel.hidden = !open;
+        if (open) panel.removeAttribute('inert');
+        else panel.setAttribute('inert', '');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      applyOpen(section.classList.contains('open'));
+      toggle.addEventListener('click', () => {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        applyOpen(open);
+        writeCardsOpen(open);
+        if (!open) toggle.focus();
+      });
+      section.append(toggle, panel);
+      body.appendChild(section);
+      for (const [kind, info] of Object.entries(GAMES)) {
+        const tile = tileFor(kind, info);
+        if (CARD_GAMES.has(kind)) panel.appendChild(tile);
+        else body.appendChild(tile);
       }
       const { close } = this.modal({ title: 'What shall we play?', body, cancelable: false });
     });

@@ -22,6 +22,28 @@ export const DEFAULT_GAME = 'deal';
 export const TRICK_GAMES = new Set(['callbridge', 'judgement']);
 // The games played with the 52-card deck, in the deck style picked (classic, fantasy or colours).
 export const PLAYING_CARD_GAMES = new Set([...TRICK_GAMES, 'leastcount', 'poker', 'bluff', 'literature']);
+// Every pure card game, including Monopoly Deal. The picker and the room's game
+// switcher fold these under "Cards". Bingo, Wordle, Sudoku and Pool stay outside.
+export const CARD_GAMES = new Set(['deal', ...PLAYING_CARD_GAMES]);
+
+const CARDS_KEY = 'md-cards-open';
+
+// `saved` is the remembered '1' or '0', or nothing yet. A card game starts the
+// section open so the game you are in is on screen; anything else starts it shut.
+export function cardsSectionOpen(saved, current) {
+  if (saved === '0' || saved === '1') return saved === '1';
+  return CARD_GAMES.has(current);
+}
+
+export function readCardsOpen(current) {
+  let saved = null;
+  try { saved = globalThis.localStorage?.getItem(CARDS_KEY) ?? null; } catch { saved = null; }
+  return cardsSectionOpen(saved, current);
+}
+
+export function writeCardsOpen(open) {
+  try { globalThis.localStorage?.setItem(CARDS_KEY, open ? '1' : '0'); } catch { /* private mode */ }
+}
 
 // Enough for a full online room (seven besides the host); solo play has up to four.
 export const BOT_NAMES = ['Rich Uncle Pennybags', 'Lady Luck', 'The Baron', 'Madame Mortgage', 'Monty Mogul', 'Penny Profit', 'Captain Cash', 'Duke of Deeds'];
