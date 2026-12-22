@@ -725,12 +725,14 @@ export class Hud {
       let cardsTile = null;
       for (const key of topKeys) {
         if (key === 'cards') {
-          cardsTile = el('button', 'game-tile cards-entry');
+          cardsTile = el('button', `game-tile cards-entry${PLAYING_CARD_GAMES.has(current) ? ' last' : ''}`);
           cardsTile.type = 'button';
           const fan = cardsTile.appendChild(el('span', 'tile-fan'));
           for (const card of looks.cards) fan.appendChild(thumb(card, { flipped: false }));
           cardsTile.appendChild(el('span', 'start-logo', '<span class="logo cards">CARDS</span>'));
-          cardsTile.appendChild(el('span', 'tile-text', 'Call Bridge, Judgement, Least Count, Poker, Bluff and Literature.'));
+          const names = cardKeys.map((k) => GAMES[k].name);
+          cardsTile.appendChild(el('span', 'tile-text', `${names.slice(0, -1).join(', ')} and ${names.at(-1)}.`));
+          cardsTile.appendChild(el('span', 'tile-meta muted', `${names.length} card games`));
           cardsTile.appendChild(el('span', 'cards-go', '<i aria-hidden="true"></i>'));
           cardsTile.addEventListener('click', () => show('cards', { focus: true }));
           top.appendChild(cardsTile);

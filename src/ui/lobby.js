@@ -95,11 +95,17 @@ export class Lobby {
     this.switchLevel = 'top';
     this.cardsBtn = el('button', null, 'Cards');
     this.cardsBtn.type = 'button';
-    this.cardsBtn.addEventListener('click', () => this.showLevel('cards'));
+    this.cardsBtn.addEventListener('click', () => {
+      this.showLevel('cards');
+      backBtn.focus();
+    });
     const backBtn = el('button', null, '← Games');
     backBtn.type = 'button';
     backBtn.title = 'Back to all games';
-    backBtn.addEventListener('click', () => this.showLevel('top'));
+    backBtn.addEventListener('click', () => {
+      this.showLevel('top');
+      this.cardsBtn.focus();
+    });
     const gameButton = (kind) => {
       const b = el('button', null, GAMES[kind].name);
       b.dataset.v = kind;
@@ -240,36 +246,31 @@ export class Lobby {
     this.fillSelect();
   }
 
+  // The phone dropdown. A <select> only reports a change when a different option is
+  // picked, so the option that opens a step (Cards, ← Games) is never the selected one:
+  // when the room's game isn't listed at this step, a greyed-out option with its name
+  // stands selected instead. (A hidden option would do, but iPhones still list those.)
   fillSelect() {
     const sel = this.gameSelect;
     if (!sel) return;
     const game = this.room?.game;
     const { top, cards } = pickerLevels();
+    const option = (value, label, disabled = false) => {
+      const o = el('option', null, label);
+      o.value = value;
+      o.disabled = disabled;
+      sel.appendChild(o);
+    };
     sel.replaceChildren();
+    const listed = this.switchLevel === 'cards' ? cards : top.filter((k) => k !== 'cards');
+    if (game && GAMES[game] && !listed.includes(game)) option('__hold', GAMES[game].name, true);
     if (this.switchLevel === 'cards') {
-      if (!cards.includes(game)) {
-        const hold = el('option', null, 'Cards');
-        hold.value = '__hold';
-        hold.hidden = true;
-        sel.appendChild(hold);
-      }
-      const back = el('option', null, '← Games');
-      back.value = '__back';
-      sel.appendChild(back);
-      for (const key of cards) {
-        const o = el('option', null, GAMES[key].name);
-        o.value = key;
-        sel.appendChild(o);
-      }
-      sel.value = cards.includes(game) ? game : '__hold';
+      option('__back', '← Games');
+      for (const key of cards) option(key, GAMES[key].name);
     } else {
-      for (const key of top) {
-        const o = el('option', null, key === 'cards' ? 'Cards' : GAMES[key].name);
-        o.value = key === 'cards' ? '__cards' : key;
-        sel.appendChild(o);
-      }
-      sel.value = game && top.includes(game) ? game : '__cards';
+      for (const key of top) option(key === 'cards' ? '__cards' : key, key === 'cards' ? 'Cards ›' : GAMES[key].name);
     }
+    sel.value = listed.includes(game) ? game : '__hold';
   }
 
   update(room, you) {
