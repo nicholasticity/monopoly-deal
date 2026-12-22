@@ -12,6 +12,7 @@ export const GAMES = {
   literature: { name: 'Literature', tagline: 'Two teams ask for cards and claim half-suits. Remember every question.' },
   bingo: { name: 'Bingo', tagline: 'Arrange 1–25 on your grid, take turns calling numbers, and be the first to cross off five lines.' },
   wordle: { name: 'Wordle', tagline: 'Everyone races to guess the same five-letter word. The first to get it scores a point.' },
+  doodle: { name: 'Doodle', tagline: 'One player draws a secret word and everyone else races to guess it. Then the pen moves on.' },
   sudoku: { name: 'Sudoku', tagline: 'Fill the grid so every row, column and box has 1 to 9. Race the others on the same puzzle.' },
   // 8-ball: two players, or four as two teams.
   pool: { name: 'Pool', tagline: 'Eight-ball: pot all your solids or stripes, then sink the 8. One on one, or two against two.' },
@@ -44,14 +45,14 @@ export const BOT_NAMES = ['Rich Uncle Pennybags', 'Lady Luck', 'The Baron', 'Mad
 // on animation pauses (1 is the pauses as written in the engines). Wordle bots think
 // slower (wordleDelay), at about a person's pace: some 50 s a word, so you can race them.
 // Sudoku bots too (sudokuDelay, a unit of their time per cell, src/sudoku/ai.js).
-export const SPEED = { delay: 380, pace: 0.6, wordleDelay: 850, sudokuDelay: 1000 };
+export const SPEED = { delay: 380, pace: 0.6, wordleDelay: 850, sudokuDelay: 1000, doodleDelay: 1000 };
 
 // A bot's thinking time per decision in this game (ms).
-export const botDelay = (kind) => ({ wordle: SPEED.wordleDelay, sudoku: SPEED.sudokuDelay })[kind] ?? SPEED.delay;
+export const botDelay = (kind) => ({ wordle: SPEED.wordleDelay, sudoku: SPEED.sudokuDelay, doodle: SPEED.doodleDelay })[kind] ?? SPEED.delay;
 
 // Pool's shots play out in real time, and Wordle's and Sudoku's pauses stay put: the
 // speed's pace (shorter pauses) is for the other games.
-export const paceFor = (kind) => (kind === 'wordle' || kind === 'pool' || kind === 'sudoku' ? 1 : SPEED.pace);
+export const paceFor = (kind) => (kind === 'wordle' || kind === 'pool' || kind === 'sudoku' || kind === 'doodle' ? 1 : SPEED.pace);
 
 // Most seats a game has in an online room: pool is two players, or four as two teams.
 export const maxFor = (kind) => (kind === 'pool' ? 4 : MAX_PLAYERS);
@@ -66,4 +67,6 @@ export const MAX_PLAYERS = 8;
 // stays open (ROUND_SECONDS in wordle/rules.js); the word closes first. A Sudoku player
 // has five minutes for each number they put in (cell) before a bot fills in for them, and
 // a Least Count player 45 s to throw (or call Show), and a Poker player 45 s to act.
-export const TIMEOUTS = { turn: 90, payment: 45, justsayno: 30, discard: 45, trump: 120, bid: 120, play: 90, arrange: 60, call: 30, guess: 180, shot: 60, cell: 300, throw: 45, act: 45, lay: 45, doubt: 20, lit: 60, seat: 30 };
+// Doodle: 20 s for the drawer to pick a word (the turn itself is 80 s); a guess can
+// take as long as the turn lasts.
+export const TIMEOUTS = { turn: 90, payment: 45, justsayno: 30, discard: 45, trump: 120, bid: 120, play: 90, arrange: 60, call: 30, guess: 180, shot: 60, cell: 300, throw: 45, act: 45, lay: 45, doubt: 20, lit: 60, seat: 30, word: 20, answer: 120 };

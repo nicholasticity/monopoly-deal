@@ -1,9 +1,9 @@
-# Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Sudoku & Pool
+# Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Doodle, Sudoku & Pool
 
 Nine games in one browser app, in plain JavaScript with no frameworks: **Monopoly Deal**,
 the trick-taking games **Call Bridge** and **Judgement**, the lowest-hand card game **Least
 Count**, no-limit Texas Hold’em **Poker**, pen-and-paper **Bingo** (the 5×5,
-1–25 kind), a **Wordle** race, a **Sudoku** race and 8-ball **Pool**. Pick one on the home screen, then play against 1–4 computer opponents on a
+1–25 kind), a **Wordle** race, **Doodle** (draw a word while the others guess it), a **Sudoku** race and 8-ball **Pool**. Pick one on the home screen, then play against 1–4 computer opponents on a
 2D table, or
 **online with friends**: create a room, send the
 invite link, and play in your browsers (up to 8 players, bots fill empty seats).
@@ -34,7 +34,7 @@ Other scripts:
 | `npm run simulate:poker` | Plays no-limit Hold’em between bots (2, 3, 4 and 6 players) and checks chips are conserved and the biggest stack wins |
 | `npm run simulate:sudoku` | Checks every puzzle has one answer and that only right numbers go in, races bots on each level, and times how long a bot takes |
 | `npm test` | Hand rankings, side pots and a few full Hold’em hands |
-| `npm run test:online` | Headless multiplayer test: scripted clients play full games of all nine over WebSocket |
+| `npm run test:online` | Headless multiplayer test: scripted clients play full games of every game over WebSocket |
 
 ## Playing online with friends
 
@@ -46,7 +46,7 @@ Other scripts:
    **Start game** once there are at least 2 players. Up to 8 can play.
 
 A room plays the game you picked on the home screen. The host can switch between Monopoly
-Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Sudoku and Pool in the lobby between games
+Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Doodle, Sudoku and Pool in the lobby between games
 (and pick Judgement's scoring, Least Count's rounds, Poker's starting stack and blinds, for Wordle 5, 10 or 20 words, or Sudoku's level). An invite link skips the game picker, because
 the room decides the game.
 
@@ -382,6 +382,31 @@ the same classic or fantasy deck as Call Bridge. Online you have 45 seconds to a
 Nothing new is required to host it: the same `npm run dev`, or `npm run build && npm start`,
 serves Poker along with the other games.
 
+### Doodle
+
+Draw a secret word while everyone else races to guess it, then pass the pen on.
+
+- On your turn, pick one of three words and draw it in 80 seconds (15 seconds to pick, or
+  one is picked for you). Under the canvas: a colour, a pen size, ↶ to take back your last
+  line and 🗑 to clear. The white pen rubs out. No letters or numbers!
+- Everyone else types guesses, as many as they like. Wrong guesses show for everyone; one
+  letter off and you alone see that it's close. The blanks above the canvas count the
+  letters, and a few letters show up as the time runs down.
+- **Points:** a right guess scores up to 250, more the sooner it comes. The drawer scores
+  40 for each player who gets it, and 30 more if everyone does.
+- The turn ends when everyone has it or the time's up, and then the word shows. Everyone
+  draws three times with up to three players, twice with four or five, and once with more.
+  The most points wins; a tie is a shared win.
+
+Bots draw too: about 50 of the 250 words have a doodle the bots can draw, stroke by stroke
+at a person's pace (src/doodle/words.js), so a bot only ever picks one of those. As
+guessers they can't see the picture, so they play the part: they guess words that fit the
+blanks, and get it right more often the more has been drawn and the longer the turn goes on.
+
+Online, the drawer's pen goes to the server a few times a second and on to everyone else,
+so the picture appears as it's drawn. The word reaches only the drawer, and each guesser
+once they've got it.
+
 ### Sudoku
 
 A race: everyone fills in the same puzzle at the same time.
@@ -481,6 +506,11 @@ src/
     rules.js     hand rankings, betting, side pots (defaults: 1,000 chips, blinds 10/20)
     engine.js    blinds, streets, showdown, the button and busting players out
     ai.js        computer opponents (their own hole cards and the board only)
+  doodle/    Doodle's rules, words, engine and AI
+    words.js     the words, and the doodles bots draw
+    rules.js     the canvas, pens, strokes, close guesses, hints and points
+    engine.js    turns: the drawer picks and draws, everyone else guesses at once
+    ai.js        computer players (draw their doodles; guess as the picture fills in)
   sudoku/    Sudoku's rules, engine and AI
     rules.js     the grid, the solver and the puzzle maker (one answer; levels)
     engine.js    one puzzle raced: asks everyone for numbers at once, checks each
@@ -490,6 +520,7 @@ src/
     trick-view.js      the Call Bridge and Judgement table, built on view.js
     bingo-view.js      the Bingo table: player bars, the calls and your grid
     wordle-view.js     the Wordle table: player bars, your guesses and the keyboard
+    doodle-view.js     the Doodle table: player bars, the word, the canvas, the pens and the guesses
     sudoku-view.js     the Sudoku table: player bars, your grid, notes and the number pad
     leastcount-view.js the Least Count table: the deck, the wild card, the throws and your hand
     poker-view.js      the Hold'em table: hole cards, the board, the pot and the action buttons
@@ -502,6 +533,7 @@ src/
     tricks.js    Call Bridge's and Judgement's prompts, status line and score tables
     bingo.js     Bingo's grid arranging and calling, status line and result
     wordle.js    Wordle's guesses, status line, scores and result
+    doodle.js    Doodle's word pick and guesses, status line, scores and result
     sudoku.js    Sudoku's moves, status line and result
     leastcount.js  Least Count's turns, round scores, status line and result
     poker.js     Hold'em's buttons, status line, stacks and result
@@ -515,6 +547,7 @@ src/
     trick-mirror.js      the same for a Call Bridge or Judgement game
     bingo-mirror.js      and for a Bingo game
     wordle-mirror.js     and for a Wordle game
+    doodle-mirror.js     and for a Doodle game, with the pen's strokes as they come
     sudoku-mirror.js     and for a Sudoku game
     leastcount-mirror.js and for a Least Count game
     poker-mirror.js      and for a Poker game

@@ -30,6 +30,9 @@ import { BluffGame } from '../src/bluff/engine.js';
 import { BluffAI } from '../src/bluff/ai.js';
 import { LiteratureGame } from '../src/literature/engine.js';
 import { LiteratureAI } from '../src/literature/ai.js';
+import { DoodleGame } from '../src/doodle/engine.js';
+import { DoodleAI } from '../src/doodle/ai.js';
+import { DRAW_SECONDS, PICK_SECONDS } from '../src/doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
 import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
@@ -69,10 +72,10 @@ const TALK_MAX_MS = 60_000;
 const cleanTitle = (t) => String(t).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const ACTION_KINDS = new Set(['bank', 'property', 'moveWild', 'rent', 'action', 'end']);
 // Each game's engine and bot.
-const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI], bluff: [BluffGame, BluffAI], literature: [LiteratureGame, LiteratureAI] };
+const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI], bluff: [BluffGame, BluffAI], literature: [LiteratureGame, LiteratureAI], doodle: [DoodleGame, DoodleAI] };
 // Decisions everyone makes at the same time (Bingo grids, Wordle guesses, Sudoku
-// numbers): each player sees only their own clock.
-const TOGETHER = new Set(['arrange', 'guess', 'cell']);
+// numbers, Doodle guesses): each player sees only their own clock.
+const TOGETHER = new Set(['arrange', 'guess', 'cell', 'answer']);
 
 // Names end up in the HTML of other players' screens, so keep them plain.
 export function cleanName(raw) {
@@ -562,6 +565,14 @@ export class Room {
     for (const x of this.humans) if (x !== m) x.conn?.send(msg);
   }
 
+  // Doodle: the drawer's pen. Only from whoever's turn it is to draw; the engine checks
+  // and cleans the strokes. Someone a bot is drawing for draws again by pressing I'm back.
+  drawDoodle(m, v) {
+    const g = this.game;
+    if (!g || g.kind !== 'doodle' || m.seat < 0 || m.away || !v || typeof v !== 'object') return;
+    g.draw(m.seat, v.ops, Number.isInteger(v.seq) ? v.seq : 0);
+  }
+
   // Passes a voice connection offer or answer to another member in voice chat.
   // The audio itself goes directly between the players.
   relay(m, to, data) {
@@ -625,7 +636,9 @@ export class Room {
     // In Wordle the speed is only how fast the bots think; the pauses stay put.
     const pace = paceFor(this.kind);
     const view = { sync: (g, ms) => sleep(ms * pace * this.timeScale) };
-    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds });
+    // Doodle's turns run on the clock; tests (timeScale 0) keep them short.
+    const doodle = this.kind === 'doodle' && this.timeScale < 1 ? { drawMs: Math.max(0.03, this.timeScale) * DRAW_SECONDS * 1000, pickMs: Math.max(0.03, this.timeScale) * PICK_SECONDS * 1000 } : {};
+    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, ...doodle });
     this.game = game;
     this.status = 'playing';
     game.on((type, data) => this.onGameEvent(game, type, data));
@@ -700,13 +713,17 @@ export class Room {
       case 'turn':
         this.broadcast({ type: 'turn', playerId: data.player.id, what: data.what ?? null });
         break;
+      // Doodle: the drawer's pen, passed on as it moves (the snapshots carry the whole drawing).
+      case 'strokes':
+        this.broadcast({ type: 'doodle', ops: data.ops, seq: data.seq, by: data.by });
+        break;
       // Call Bridge, Judgement and Least Count: a round's scores.
       case 'round':
         this.broadcast({ type: 'round', round: data.round, results: data.results, caller: data.caller ?? null, caught: data.caught ?? false });
         break;
       case 'gameover': {
         const w = data.winner;
-        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature'].includes(game.kind)) {
+        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle'].includes(game.kind)) {
           this.broadcast({ type: 'gameover', winnerId: w.id, winnerIds: data.winners.map((p) => p.id) });
           break;
         }
@@ -965,6 +982,34 @@ class SeatController {
 
   stopGuess() {
     this.room.withdraw(this.m, 'guess');
+  }
+
+  // Doodle. The drawer picks a word (an index into the choices); the drawing itself comes
+  // in through drawDoodle. Someone away or offline has a bot draw for them, and a bot can
+  // only draw the words it knows.
+  get needsDoodle() {
+    return this.m.away || !this.m.conn;
+  }
+
+  chooseWord(game, me, choices) {
+    return this.room.ask(this.m, 'word', { choices }, () => this.m.ai.chooseWord(game, me, choices), (v) => (Number.isInteger(v) ? v : null));
+  }
+
+  stopWord() {
+    this.room.withdraw(this.m, 'word');
+  }
+
+  drawWord(game, me, ctx) {
+    if (this.m.away || !this.m.conn) return this.m.ai.drawWord(game, me, ctx);
+    return null;
+  }
+
+  chooseAnswer(game, me) {
+    return this.room.ask(this.m, 'answer', { turn: game.state.turn }, () => this.m.ai.chooseAnswer(game, me), (v) => (typeof v === 'string' ? v.slice(0, 40) : null));
+  }
+
+  stopAnswer() {
+    this.room.withdraw(this.m, 'answer');
   }
 
   // Least Count: Show, or a throw and a card to take (the deck, or one just thrown). The

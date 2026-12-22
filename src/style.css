@@ -2273,3 +2273,60 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
   .lit-team { padding: 4px 6px; }
   .claim-grid { max-height: 46vh; }
 }
+
+/* ---------- Doodle ---------- */
+.logo.doodle { background: #b04a7a; letter-spacing: 0.08em; }
+#hud.doodle #piles, #hud.doodle #turn-controls, #hud.doodle #hint { display: none !important; }
+.board.doodle { background: radial-gradient(ellipse at 50% 42%, #3a2c36 0%, #211920 55%, #0d0a0c 100%); }
+.board.doodle .seat-panel.wbar .seat-head { height: 100%; }
+.chip.pen { background: rgba(255, 215, 94, 0.18); color: var(--gold); font-weight: 800; }
+.chip.plus { color: #9ee6a8; font-weight: 800; }
+
+/* The word, or one box per letter still to guess. */
+.dd-word { position: absolute; display: flex; align-items: center; justify-content: center; gap: 10px; pointer-events: none; }
+.dd-letters { display: flex; gap: 5px; align-items: flex-end; font-weight: 800; font-size: 1.35rem; letter-spacing: 0.06em; }
+.dd-letters.open { color: var(--gold); letter-spacing: 0.12em; }
+.dd-letters i { display: grid; place-items: end center; width: 1em; height: 1.3em; border-bottom: 3px solid rgba(255, 255, 255, 0.7); font-style: normal; }
+.dd-letters i.l { color: var(--gold); }
+.dd-letters i.gap { width: 0.6em; border-bottom: 0; }
+.dd-count { padding: 1px 7px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); color: var(--muted); font-size: 0.78rem; font-weight: 700; }
+.board.small .dd-letters { gap: 3px; font-size: 1.05rem; }
+
+/* The canvas: the drawing, your stroke in progress over it, and over both the word pick or the answer. */
+.dd-paper { position: absolute; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); touch-action: none; pointer-events: auto; }
+.dd-paper canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dd-paper.pen { cursor: crosshair; }
+.dd-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(20, 14, 18, 0.55); }
+.dd-pick, .dd-reveal { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 12px; background: var(--panel); border: 1px solid var(--panel-border); text-align: center; animation: pop 0.15s ease-out; }
+.dd-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.dd-choices button { padding: 9px 16px; font-size: 1rem; text-transform: capitalize; }
+.dd-reveal b { color: var(--gold); font-size: 1.6rem; letter-spacing: 0.08em; }
+
+/* The pens: colours, sizes, undo and clear. */
+.dd-tools { position: absolute; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
+.dd-swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--sw); border: 2px solid rgba(255, 255, 255, 0.25); color: #555; font-size: 0.75rem; }
+.dd-swatch.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.dd-size, .dd-act { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }
+.dd-size i { width: var(--d); height: var(--d); border-radius: 50%; background: #fff; }
+.dd-size.on { background: var(--gold); }
+.dd-size.on i { background: #2a1d00; }
+.board.small .dd-swatch { width: 22px; height: 22px; }
+.board.small .dd-size, .board.small .dd-act { width: 28px; height: 28px; }
+
+/* The guesses so far and your box. */
+.dd-side { position: absolute; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+.dd-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--panel-border); font-size: 0.86rem; user-select: text; }
+.dd-feed p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.dd-feed p.info { color: var(--muted); font-style: italic; }
+.dd-feed p.got { color: #9ee6a8; font-weight: 700; }
+.dd-feed p.close { color: var(--gold); font-weight: 700; }
+.dd-form { display: flex; gap: 6px; }
+.dd-form.hidden { display: none; }
+.dd-form input { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--panel-border); background: rgba(255, 255, 255, 0.07); color: var(--text); font: inherit; font-size: 16px; }
+.dd-form input:disabled { opacity: 0.6; }
+.dword { color: var(--gold); text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Doodle's tile on the home screen: a little drawing on paper. */
+.tile-doodle { display: block; width: 76px; height: 60px; padding: 4px; border-radius: 6px; background: #fff; }
+.tile-doodle svg { width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.tile-fan .tile-doodle { position: absolute; left: 50%; top: 50%; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); transform: translate(-50%, -50%) rotate(-4deg); }
