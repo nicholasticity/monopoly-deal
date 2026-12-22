@@ -1,0 +1,572 @@
+// The Doodle table, built on the Monopoly Deal one but with no cards: a bar per
+// opponent (their points, and whether they're drawing or have guessed it), your bar
+// with the clock, the word (or its blanks) over the canvas, and beside or under it
+// the guesses so far with a box to type yours, or for the drawer, the pens.
+//
+// Drawing happens here. Your pen goes to the 'draw' handler in batches (main.js hands
+// them to the game, or online to the server); the word you pick goes to the function
+// offerWords was given; a guess goes to the 'guess' handler, which says whether it
+// was taken.
+import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { WIDTH, HEIGHT, COLORS, SIZES, ERASER } from '../doodle/rules.js';
+import { wordFor } from '../ui/doodle.js';
+
+// Widest an opponent's bar gets on wide screens (px).
+const BAR_MAX = 260;
+// How often your pen's points go out while you draw (ms). Online rooms allow a dozen
+// messages a second in all, so a few a second leaves room for chat and voice.
+const FLUSH_MS = 160;
+// Fewest canvas units between two points of a stroke (the rest are dropped).
+const MIN_STEP = 3;
+
+const colorOf = (i) => AVATARS[i % AVATARS.length];
+const clock = (ms) => {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+function button(cls, parent, html, title = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.innerHTML = html;
+  if (title) b.title = title;
+  parent.appendChild(b);
+  return b;
+}
+
+// Strokes onto a 2D context scaled to the canvas units.
+function paint(ctx, strokes, scale) {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const s of strokes) {
+    const p = s.p;
+    if (!p.length) continue;
+    ctx.strokeStyle = COLORS[s.c] ?? COLORS[0];
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = (SIZES[s.w] ?? SIZES[0]) * scale;
+    if (p.length === 2) {
+      ctx.beginPath();
+      ctx.arc(p[0] * scale, p[1] * scale, ctx.lineWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    ctx.beginPath();
+    ctx.moveTo(p[0] * scale, p[1] * scale);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * scale, p[i + 1] * scale);
+    ctx.stroke();
+  }
+}
+
+export class DoodleView extends TableView {
+  constructor(container) {
+    super(container);
+    this.root.classList.add('doodle');
+    for (const { spot, label } of Object.values(this.spots)) {
+      spot.classList.add('hidden');
+      label.classList.add('hidden');
+    }
+    this.tray.classList.add('hidden');
+    this.handlers.draw = () => {};
+    this.handlers.guess = () => false;
+    this.handlers.got = () => {};
+    this.color = 0;
+    this.penSize = 1;
+    this.queued = null;
+    this.pickFn = null;
+    this.choices = null;
+    this.inkKey = '';
+    this.feedKey = '';
+    this.wordKey = '';
+    this.turnSeen = 0;
+    this.gotSeen = false;
+
+    // The word, or its blanks, and how many letters.
+    this.wordEl = div('dd-word hidden', this.panelLayer);
+    // The canvas: the drawing so far, with your stroke in progress on top.
+    this.paperEl = div('dd-paper hidden', this.panelLayer);
+    this.canvas = document.createElement('canvas');
+    this.live = document.createElement('canvas');
+    this.live.className = 'live';
+    this.paperEl.append(this.canvas, this.live);
+    this.overEl = div('dd-over hidden', this.paperEl);
+
+    // The pens (for the drawer).
+    this.toolsEl = div('dd-tools hidden', this.panelLayer);
+    this.swatches = COLORS.map((c, i) => {
+      const b = button(`dd-swatch${i === ERASER ? ' eraser' : ''}`, this.toolsEl, i === ERASER ? '⌫' : '', i === ERASER ? 'Rubber' : '');
+      b.style.setProperty('--sw', c);
+      b.addEventListener('click', () => {
+        this.color = i;
+        this.layoutTools();
+      });
+      return b;
+    });
+    this.sizeBtns = SIZES.map((sz, i) => {
+      const b = button('dd-size', this.toolsEl, `<i style="--d: ${4 + i * 5}px"></i>`, ['Thin', 'Medium', 'Thick'][i]);
+      b.addEventListener('click', () => {
+        this.penSize = i;
+        this.layoutTools();
+      });
+      return b;
+    });
+    button('dd-act', this.toolsEl, '↶', 'Undo').addEventListener('click', () => this.send([{ t: 'u' }]));
+    button('dd-act', this.toolsEl, '🗑', 'Clear').addEventListener('click', () => this.send([{ t: 'x' }]));
+
+    // The guesses so far, and your box.
+    this.sideEl = div('dd-side hidden', this.panelLayer);
+    this.feedEl = div('dd-feed', this.sideEl);
+    this.formEl = document.createElement('form');
+    this.formEl.className = 'dd-form';
+    this.input = document.createElement('input');
+    this.input.maxLength = 40;
+    this.input.autocomplete = 'off';
+    this.input.spellcheck = false;
+    this.input.setAttribute('autocapitalize', 'off');
+    this.input.placeholder = 'Type your guess';
+    const go = button('primary', this.formEl, 'Guess');
+    go.type = 'submit';
+    this.formEl.prepend(this.input);
+    this.sideEl.appendChild(this.formEl);
+    this.formEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.submitGuess();
+    });
+
+    this.pen = null;
+    this.paperEl.addEventListener('pointerdown', (e) => this.penDown(e));
+    this.paperEl.addEventListener('pointermove', (e) => this.penMove(e));
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.paperEl.addEventListener(type, () => this.penUp());
+    // The clock in your bar.
+    this.tick = setInterval(() => this.game && !this.root.hidden && this.layoutClock(), 250);
+  }
+
+  get me() {
+    return this.game?.state.players[this.seat] ?? null;
+  }
+
+  // It's your turn to draw, and the drawing is on.
+  get canDraw() {
+    const { state } = this.game ?? {};
+    return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer === this.seat;
+  }
+
+  get canGuess() {
+    const { state } = this.game ?? {};
+    return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer !== this.seat && !this.me.guessed;
+  }
+
+  // The human controller: the words to pick from (null to take them away), and what to
+  // call with the pick.
+  offerWords(choices, fn = null) {
+    this.choices = choices;
+    this.pickFn = fn;
+    this.layout();
+  }
+
+  // ---------- guessing ----------
+
+  submitGuess() {
+    const text = this.input.value.trim();
+    if (!text || !this.canGuess) return;
+    this.input.value = '';
+    // Online, between one guess and the server asking for the next, it waits.
+    if (!this.handlers.guess(text)) this.queued = text;
+  }
+
+  // The human controller has just been asked for a guess: one typed already?
+  takeQueued() {
+    const text = this.queued;
+    this.queued = null;
+    return text;
+  }
+
+  // ---------- drawing ----------
+
+  toCanvas(e) {
+    const r = this.canvas.getBoundingClientRect();
+    const k = WIDTH / Math.max(1, r.width);
+    return [clamp(Math.round((e.clientX - r.left) * k), 0, WIDTH), clamp(Math.round((e.clientY - r.top) * k), 0, HEIGHT)];
+  }
+
+  penDown(e) {
+    if (!this.canDraw || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    this.paperEl.setPointerCapture?.(e.pointerId);
+    const [x, y] = this.toCanvas(e);
+    this.pen = { id: e.pointerId, k: Math.floor(Math.random() * 2 ** 30), c: this.color, w: this.penSize, out: [x, y], last: [x, y], tail: [x, y] };
+    this.drawLive();
+    this.flushSoon();
+  }
+
+  penMove(e) {
+    const pen = this.pen;
+    if (!pen || e.pointerId !== pen.id) return;
+    if (!this.canDraw) return this.penUp();
+    for (const ev of e.getCoalescedEvents?.() ?? [e]) {
+      const [x, y] = this.toCanvas(ev);
+      if (Math.hypot(x - pen.last[0], y - pen.last[1]) < MIN_STEP) continue;
+      pen.out.push(x, y);
+      pen.tail.push(x, y);
+      pen.last = [x, y];
+    }
+    this.drawLive();
+    this.flushSoon();
+  }
+
+  penUp() {
+    if (!this.pen) return;
+    this.flush();
+    this.pen = null;
+    this.drawLive();
+  }
+
+  flushSoon() {
+    if (this.flushTimer) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.flush();
+    }, FLUSH_MS);
+  }
+
+  // Sends the points not sent yet. The next batch starts where this one ended, so the
+  // line has no gaps.
+  flush() {
+    clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    const pen = this.pen;
+    if (!pen || !pen.out.length) return;
+    const p = pen.out;
+    pen.out = [];
+    this.send([{ t: 's', k: pen.k, c: pen.c, w: pen.w, p }]);
+    pen.tail = pen.last.slice();
+  }
+
+  send(ops) {
+    if (!this.canDraw) return;
+    this.handlers.draw(ops);
+  }
+
+  // Your stroke since its last batch went out, on the top canvas.
+  drawLive() {
+    const ctx = this.live.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.live.width, this.live.height);
+    const pen = this.pen;
+    if (!pen) return;
+    const dpr = this.dpr ?? 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paint(ctx, [{ c: pen.c, w: pen.w, p: pen.tail }], this.scale ?? 1);
+  }
+
+  // ---------- setup ----------
+
+  showPiles() {}
+
+  buildPanels(game) {
+    for (const p of this.panels) p.el.remove();
+    this.panels = game.state.players.map((p, i) => {
+      const el = div('seat-panel', this.panelLayer);
+      el.style.setProperty('--c', colorOf(i));
+      const head = div('seat-head', el);
+      return { el, head, html: '' };
+    });
+  }
+
+  attach(game) {
+    this.inkKey = this.feedKey = this.wordKey = '';
+    this.turnSeen = 0;
+    super.attach(game);
+  }
+
+  detach() {
+    this.pen = null;
+    this.queued = null;
+    this.choices = this.pickFn = null;
+    this.inkKey = this.feedKey = this.wordKey = '';
+    super.detach();
+    for (const e of [this.wordEl, this.paperEl, this.toolsEl, this.sideEl]) e.classList.add('hidden');
+  }
+
+  // ---------- geometry ----------
+
+  // Opponents' bars across the top, then your bar, then the word over the canvas. On
+  // wide screens the guesses run down a column beside the canvas; on tall ones they sit
+  // under it, with the box to type in (or the pens) between.
+  fit() {
+    const { w, h } = this.size;
+    const ins = this.inset;
+    const portrait = ins.portrait;
+    const n = this.game?.state.players.length ?? 4;
+    const k = n - 1;
+    const small = w < 700 || h < 540;
+    const pad = small ? 8 : 14;
+    const gap = small ? 8 : 12;
+    const inner = small ? 6 : 10;
+    const head = small ? 30 : 36;
+    const bar = head;
+
+    const x0 = pad;
+    const W = w - 2 * pad;
+    const cols = Math.max(1, portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k);
+    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
+    const top = ins.top + 6;
+    const bars = [];
+    for (let i = 0; i < k; i++) {
+      const row = Math.floor(i / cols);
+      const inRow = Math.min(cols, k - row * cols);
+      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
+      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (bar + gap), w: colW, h: bar });
+    }
+    const oppBottom = k ? top + Math.ceil(k / cols) * (bar + gap) - gap : top - gap;
+    const bottom = h - (portrait ? ins.bottom + 6 : pad);
+    const meY = oppBottom + gap;
+    const wordH = small ? 34 : 42;
+    const toolsH = small ? 40 : 46;
+    const formH = small ? 40 : 44;
+    const areaTop = meY + head + gap;
+
+    let paper;
+    let side;
+    let tools;
+    let me;
+    const wide = !portrait && w >= 760;
+    if (wide) {
+      const sideW = clamp(W * 0.28, 220, 320);
+      const areaW = W - sideW - gap;
+      const room = bottom - areaTop - wordH - gap - toolsH - gap;
+      const pw = Math.max(160, Math.min(areaW, (room * WIDTH) / HEIGHT));
+      const ph = (pw * HEIGHT) / WIDTH;
+      const total = pw + gap + sideW;
+      const px = x0 + (W - total) / 2;
+      paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
+      tools = { x: px, y: paper.y + ph + gap, w: pw, h: toolsH };
+      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(160, tools.y + toolsH - areaTop) };
+      me = { x: px, y: meY, w: total, h: head };
+    } else {
+      // Under the canvas: the pens or your box, then a few lines of guesses.
+      const feedMin = small ? 84 : 110;
+      const room = bottom - areaTop - wordH - gap - formH - gap - feedMin;
+      const pw = Math.max(160, Math.min(W, (room * WIDTH) / HEIGHT));
+      const ph = (pw * HEIGHT) / WIDTH;
+      const px = x0 + (W - pw) / 2;
+      paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
+      tools = { x: x0, y: paper.y + ph + gap, w: W, h: toolsH };
+      side = { x: x0, y: paper.y + ph + gap, w: W, h: Math.max(feedMin + formH, bottom - (paper.y + ph + gap)) };
+      me = { x: x0, y: meY, w: W, h: head };
+    }
+    const word = { x: paper.x, y: areaTop, w: paper.w, h: wordH };
+    const hand = { x0, x1: x0 + W, top: bottom, h: h - bottom, cw: 0, visible: h - bottom };
+    const spot = { x: w / 2, y: h / 2, w: 0 };
+    this.geo = { portrait, wide, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, dock: h - me.y, deck: spot, discard: spot, formH };
+    this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
+    this.root.style.setProperty('--head', `${head}px`);
+    this.root.style.setProperty('--inner', `${inner}px`);
+    this.root.style.setProperty('--side', '0px');
+    this.root.classList.toggle('small', small);
+    this.root.classList.toggle('dd-wide', wide);
+    this.root.classList.remove('bars');
+    this.sizeCanvas();
+  }
+
+  // The canvases' pixels match the screen's.
+  sizeCanvas() {
+    // The base constructor lays out before this one has made the canvases.
+    if (!this.canvas) return;
+    const g = this.geo.paper;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const cw = Math.round(g.w * dpr);
+    const ch = Math.round(g.h * dpr);
+    this.dpr = dpr;
+    this.scale = g.w / WIDTH;
+    for (const c of [this.canvas, this.live]) {
+      if (c.width !== cw || c.height !== ch) {
+        c.width = cw;
+        c.height = ch;
+        this.inkKey = '';
+      }
+    }
+  }
+
+  // ---------- layout ----------
+
+  layout() {
+    const game = this.game;
+    if (!this.paperEl) return;
+    for (const e of [this.wordEl, this.paperEl, this.sideEl]) e.classList.toggle('hidden', !game);
+    if (!game) {
+      this.toolsEl.classList.add('hidden');
+      return;
+    }
+    const { state } = game;
+    if (state.turn !== this.turnSeen) {
+      this.turnSeen = state.turn;
+      this.queued = null;
+      this.input.value = '';
+      this.gotSeen = false;
+    }
+    if (!this.canDraw && this.pen) this.penUp();
+    state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
+    this.layoutWord(state);
+    this.layoutPaper(state);
+    this.layoutTools();
+    this.layoutSide(state);
+    this.layoutClock();
+    this.root.classList.toggle('my-turn', this.canDraw || this.canGuess || !!this.pickFn);
+    if (this.me?.guessed && !this.gotSeen) {
+      this.gotSeen = true;
+      this.handlers.got();
+    }
+  }
+
+  layoutPanel(p, i, zi) {
+    const r = this.geo.panels[zi];
+    const panel = this.panels[i];
+    const { state } = this.game;
+    setBox(panel.el, r);
+    const mine = zi === 0;
+    panel.el.classList.toggle('me', mine);
+    panel.el.classList.toggle('active', state.drawer === p.id && (state.phase === 'draw' || state.phase === 'pick'));
+    panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
+    panel.el.classList.toggle('compact', r.w < 220);
+    panel.el.classList.toggle('wbar', !mine);
+    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
+    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
+    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    const live = state.phase === 'draw' || state.phase === 'pick';
+    const reveal = state.phase === 'reveal';
+    const how = state.drawer === p.id && live ? '<span class="chip pen">✏️ Drawing</span>'
+      : p.guessed && (live || reveal) ? '<span class="chip got">✓ Got it</span>' : '';
+    const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
+    const clockChip = mine ? '<span class="chip wclock"></span>' : '';
+    const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
+    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${how}${gained}${clockChip}${score}</span>`;
+    if (html !== panel.html) {
+      panel.head.innerHTML = html;
+      panel.html = html;
+      panel.clockEl = panel.head.querySelector('.wclock');
+    }
+  }
+
+  // The word for the drawer and anyone who's got it; blanks for the rest.
+  layoutWord(state) {
+    setBox(this.wordEl, this.geo.word);
+    const { word, open } = wordFor(state, this.seat);
+    const live = state.phase === 'draw';
+    let html = '';
+    if (word && (live || state.phase === 'reveal')) {
+      const letters = [...word].filter((c) => c !== ' ').length;
+      const shown = open ? esc(word.toUpperCase()) : [...word].map((c) => (c === ' ' ? '<i class="gap"></i>' : c === '_' ? '<i></i>' : `<i class="l">${esc(c.toUpperCase())}</i>`)).join('');
+      html = `<span class="dd-letters${open ? ' open' : ''}">${shown}</span><span class="dd-count">${letters}</span>`;
+    } else if (state.phase === 'pick') {
+      html = '<span class="muted">A new word is on its way…</span>';
+    }
+    if (html !== this.wordKey) {
+      this.wordKey = html;
+      this.wordEl.innerHTML = html;
+    }
+  }
+
+  layoutPaper(state) {
+    setBox(this.paperEl, this.geo.paper);
+    this.paperEl.classList.toggle('pen', this.canDraw);
+    const { ink } = state;
+    const key = `${state.turn}:${ink.strokes.length}:${ink.points}:${this.canvas.width}`;
+    if (key !== this.inkKey) {
+      this.inkKey = key;
+      const ctx = this.canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        paint(ctx, ink.strokes, this.scale);
+      }
+    }
+    this.layoutOver(state);
+  }
+
+  // Over the canvas: the words to pick from, who's picking, or the word at the end.
+  layoutOver(state) {
+    let html = '';
+    let key = '';
+    if (state.phase === 'pick' && this.pickFn && this.choices?.length) {
+      key = `pick:${this.choices.join(',')}`;
+      html = `<div class="dd-pick"><b>Pick a word to draw</b><div class="dd-choices">${this.choices.map((w, i) => `<button type="button" class="primary" data-i="${i}">${esc(w)}</button>`).join('')}</div></div>`;
+    } else if (state.phase === 'pick') {
+      const d = state.players[state.drawer];
+      key = `wait:${state.turn}`;
+      html = `<div class="dd-pick"><b>${d && state.drawer !== this.seat ? `${esc(d.name)} is picking a word…` : 'Picking a word…'}</b></div>`;
+    } else if (state.phase === 'reveal' && state.word) {
+      key = `reveal:${state.turn}`;
+      const got = state.got.length;
+      html = `<div class="dd-reveal"><span class="muted">The word was</span><b>${esc(state.word.toUpperCase())}</b><span class="muted">${got ? `${got} got it` : 'Nobody got it'}</span></div>`;
+    }
+    if (key === this.overKey) return;
+    this.overKey = key;
+    this.overEl.innerHTML = html;
+    this.overEl.classList.toggle('hidden', !html);
+    for (const b of this.overEl.querySelectorAll('button[data-i]')) b.addEventListener('click', () => this.pickFn?.(Number(b.dataset.i)));
+  }
+
+  layoutTools() {
+    if (!this.geo) return;
+    const on = !!this.game && this.canDraw;
+    this.toolsEl.classList.toggle('hidden', !on);
+    if (!on) return;
+    const g = this.geo.tools;
+    setBox(this.toolsEl, g);
+    this.swatches.forEach((b, i) => b.classList.toggle('on', i === this.color));
+    this.sizeBtns.forEach((b, i) => b.classList.toggle('on', i === this.penSize));
+  }
+
+  // The guesses so far, newest at the bottom, and your box (not while you draw).
+  layoutSide(state) {
+    const g = { ...this.geo.sideBox };
+    // On tall screens the pens take the top of the space under the canvas.
+    if (!this.geo.wide && this.canDraw) {
+      const t = this.geo.tools.h + 8;
+      g.y += t;
+      g.h -= t;
+    }
+    setBox(this.sideEl, g);
+    const showForm = !!this.me?.isHuman && state.drawer !== this.seat && (state.phase === 'draw' || state.phase === 'pick');
+    this.formEl.classList.toggle('hidden', !showForm);
+    const can = this.canGuess;
+    this.input.disabled = !can;
+    this.formEl.querySelector('button').disabled = !can;
+    this.input.placeholder = this.me?.guessed ? 'You got it!' : state.phase === 'pick' ? 'Get ready…' : 'Type your guess';
+    const feed = state.feed.filter((f) => f.kind !== 'close' || f.to === this.seat);
+    const key = feed.map((f) => f.no).join(',');
+    if (key === this.feedKey) return;
+    this.feedKey = key;
+    const nameOf = (id) => {
+      const p = state.players[id];
+      return p ? `<b style="color: ${colorOf(id)}">${esc(id === this.seat && p.isHuman ? 'You' : p.name)}</b>` : '';
+    };
+    this.feedEl.innerHTML = feed
+      .map((f) => {
+        if (f.kind === 'miss') return `<p>${nameOf(f.by)} ${esc(f.text)}</p>`;
+        if (f.kind === 'close') return `<p class="close">${esc(f.text)}</p>`;
+        if (f.kind === 'got') return `<p class="got">${esc(f.text)}</p>`;
+        return `<p class="info">${esc(f.text)}</p>`;
+      })
+      .join('');
+    this.feedEl.scrollTop = this.feedEl.scrollHeight;
+  }
+
+  // The time left, in your bar; it turns red near the end.
+  layoutClock() {
+    const el = this.panels[this.seat]?.clockEl;
+    if (!el) return;
+    const { state } = this.game;
+    const live = (state.phase === 'draw' || state.phase === 'pick') && state.endsAt;
+    const left = live ? Math.max(0, state.endsAt - Date.now()) : 0;
+    const text = live ? `⏱ ${clock(left)}` : '';
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('hidden', !live);
+    el.classList.toggle('low', live && left <= 15_000);
+  }
+}
+

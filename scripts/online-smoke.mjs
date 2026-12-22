@@ -30,8 +30,10 @@ import { LeastCountAI } from '../src/leastcount/ai.js';
 import { PokerMirror } from '../src/net/poker-mirror.js';
 import { PokerAI } from '../src/poker/ai.js';
 import { showPoints, throwKind } from '../src/leastcount/rules.js';
+import { DoodleMirror } from '../src/net/doodle-mirror.js';
+import { WORDS as DOODLE_WORDS } from '../src/doodle/words.js';
 
-const MIRRORS = { leastcount: LeastCountMirror, deal: MirrorGame, callbridge: TrickMirror, judgement: TrickMirror, bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, poker: PokerMirror };
+const MIRRORS = { leastcount: LeastCountMirror, deal: MirrorGame, callbridge: TrickMirror, judgement: TrickMirror, bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, poker: PokerMirror, doodle: DoodleMirror };
 
 const server = http.createServer();
 // Scripted clients answer instantly, far faster than the per-socket message limit allows.
@@ -128,6 +130,11 @@ class Client {
         this.mirror.apply(msg);
         this.snapshots++;
         this.checkHidden();
+        if (this.kind === 'doodle') this.drawDoodle();
+        break;
+      case 'doodle':
+        this.mirror?.strokes(msg);
+        this.doodleMsgs = (this.doodleMsgs ?? 0) + 1;
         break;
       case 'request':
         this.requests++;
@@ -162,6 +169,12 @@ class Client {
       case 'arrange': return this.bai.arrangeGrid(g, me, args);
       case 'call': return this.bai.chooseCall(g, me);
       case 'guess': return this.wai.chooseGuess(g, me);
+      // Doodle: the first word, and guesses that can't know the word, at a typist's pace.
+      case 'word':
+        if (args.choices?.length !== 3) fail('the drawer should get three words');
+        return 0;
+      case 'answer':
+        return new Promise((r) => setTimeout(() => r(DOODLE_WORDS[Math.floor(Math.random() * DOODLE_WORDS.length)].word), 150));
       case 'shot': return this.pai.chooseShot(g, me, args);
       case 'cell': return this.sai.chooseMove(g, me);
       case 'act': return this.pkai.chooseAction(g, me);
@@ -207,6 +220,42 @@ class Client {
     checkSudoku(this);
   }
 
+  // Doodle: the word only for the drawer and whoever has guessed it, until the turn's
+  // over; the choices only for the drawer; a "close" note only for its guesser.
+  checkHiddenDoodle() {
+    const { state, you } = this.mirror;
+    const me = state.players[you];
+    const live = state.phase === 'pick' || state.phase === 'draw';
+    if (live && state.drawer !== you && !me?.guessed && state.word) fail(`${this.name} was sent the word`);
+    if (state.drawer === you && state.phase === 'draw' && !state.word) fail(`${this.name} draws without the word`);
+    if (state.phase === 'reveal' && !state.word) fail(`${this.name} wasn't shown the word`);
+    if (state.drawer !== you && state.choices.length) fail(`${this.name} can see the drawer's choices`);
+    if (live && state.word == null && state.phase === 'draw' && !state.mask) fail(`${this.name} has no blanks`);
+    if (state.feed.some((f) => f.kind === 'close' && f.to !== you)) fail(`${this.name} can see someone else's close guess`);
+    // Each turn's drawing ends up the same everywhere: compare once the word is shown.
+    if (state.phase === 'reveal' && this.inkTurn !== state.turn) {
+      this.inkTurn = state.turn;
+      this.inks.set(state.turn, JSON.stringify(state.ink.strokes));
+    }
+  }
+
+  // Doodle: our turn to draw: a few strokes in batches, as the browser sends them.
+  drawDoodle() {
+    const g = this.mirror;
+    const { state } = g;
+    if (state.drawer !== g.you || state.phase !== 'draw' || this.drewTurn === state.turn) return;
+    this.drewTurn = state.turn;
+    const k = state.turn * 10;
+    const batches = [
+      [{ t: 's', k, c: 0, w: 1, p: [100, 100, 200, 150] }],
+      [{ t: 's', k, c: 0, w: 1, p: [200, 150, 300, 120, 400, 300] }],
+      [{ t: 's', k: k + 1, c: 3, w: 2, p: [500, 500, 520, 540] }],
+      [{ t: 's', k: k + 2, c: 6, w: 0, p: [10, 10] }, { t: 'u' }],
+      [{ t: 's', k: k + 3, c: 7, w: 1, p: [-50, 9999, 600, 300] }],
+    ];
+    for (const ops of batches) this.send('doodle', { ops, seq: g.drawLocal(ops) });
+  }
+
   // Poker: your own hole cards until showdown, then every hand that didn't fold.
   // The board is face up; the deck never is.
   checkHiddenPoker() {
@@ -233,6 +282,7 @@ class Client {
     if (this.kind === 'wordle') return this.checkHiddenWordle();
     if (this.kind === 'sudoku') return this.checkHiddenSudoku();
     if (this.kind === 'leastcount') return this.checkHiddenLeastCount();
+    if (this.kind === 'doodle') return this.checkHiddenDoodle();
     // Nothing is hidden at the pool table: just all sixteen balls.
     if (this.kind === 'pool') return this.mirror.state.balls.length === 16 || fail(`${this.name} sees ${this.mirror.state.balls.length} balls`);
     const { state, you } = this.mirror;
@@ -416,6 +466,27 @@ async function playRound(clients, addBots = 0) {
     if (state.players.filter((p) => p.solved).length > 1) fail('more than one Sudoku winner');
     for (const c of clients) checkSudoku(c);
     how = `${state.level}, ${state.empty} cells, ${state.players.map((p) => `${p.filled}${p.mistakes ? `✕${p.mistakes}` : ''}`).join('/')}`;
+  }
+  if (game.kind === 'doodle') {
+    const ids = results[0].winnerIds;
+    const { players, history, turns } = clients[0].mirror.state;
+    if (history.length !== turns) fail(`drew ${history.length} of ${turns} turns`);
+    const best = Math.max(...players.map((p) => p.score));
+    if (players.some((p) => (p.score === best) !== ids.includes(p.id))) fail('wrong Doodle winners');
+    // Every player saw each drawing the same, the people's drawings included.
+    for (const c of clients.slice(1)) {
+      for (const [turn, ink] of clients[0].inks) if (c.inks.get(turn) !== ink) fail(`${c.name} saw turn ${turn}'s drawing differently`);
+    }
+    const drawn = history.filter((h) => game.seats[h.drawer] && clients.some((c) => c.memberId === game.seats[h.drawer].id));
+    for (const h of drawn) {
+      const turn = history.indexOf(h) + 1;
+      const strokes = JSON.parse(clients[0].inks.get(turn) ?? '[]');
+      if (strokes.length !== 3) fail(`a person's drawing has ${strokes.length} strokes, not 3`);
+      if (JSON.stringify(strokes[0].p) !== '[100,100,200,150,200,150,300,120,400,300]') fail('a stroke drawn in two batches did not join up');
+      if (JSON.stringify(strokes[2].p) !== '[0,750,600,300]') fail('a stroke off the canvas was not clamped');
+    }
+    if (clients.some((c) => !c.doodleMsgs)) fail('the pen was never passed on');
+    how = `scores ${players.map((p) => p.score).join('/')} over ${turns} turns, ${history.filter((h) => h.got.length).length} guessed`;
   }
   if (game.kind === 'wordle') {
     const ids = results[0].winnerIds;
@@ -676,6 +747,14 @@ alice.send('words', { words: 5 });
 await fiveWords;
 await playRound(clients);
 await playRound(clients, 2);
+
+// Doodle: everyone takes a turn to draw while the rest guess. People's drawings are
+// passed on as they're made, and the word stays hidden from the guessers.
+const toDoodle = alice.next('room', (m) => m.room.game === 'doodle');
+alice.send('game', { game: 'doodle' });
+await toDoodle;
+for (const c of clients) c.inks = new Map();
+await playRound(clients);
 
 // Sudoku: everyone races on the same puzzle. Only the host sets the level.
 const toSudoku = alice.next('room', (m) => m.room.game === 'sudoku');

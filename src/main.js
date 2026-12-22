@@ -9,6 +9,10 @@ import { LeastCountView } from './render/leastcount-view.js';
 import { PokerView } from './render/poker-view.js';
 import { BluffView } from './render/bluff-view.js';
 import { LiteratureView } from './render/literature-view.js';
+import { DoodleView } from './render/doodle-view.js';
+import * as DoodleUI from './ui/doodle.js';
+import { DoodleGame } from './doodle/engine.js';
+import { DoodleAI } from './doodle/ai.js';
 import * as BluffUI from './ui/bluff.js';
 import { BluffGame } from './bluff/engine.js';
 import { BluffAI } from './bluff/ai.js';
@@ -69,6 +73,7 @@ const views = {
   poker: new PokerView(stage),
   bluff: new BluffView(stage),
   literature: new LiteratureView(stage),
+  doodle: new DoodleView(stage),
 };
 let kind = null;
 let view = null;
@@ -109,6 +114,10 @@ views.sudoku.on('submit', (move) => !!activeHuman()?.submit?.(move));
 views.sudoku.on('placed', () => sound.play('place'));
 views.sudoku.on('wrong', () => sound.play('no'));
 views.leastcount.on('show', () => activeHuman()?.show?.());
+// Doodle: your pen goes to the game (online, to the server), and your guesses to the game when it asks.
+views.doodle.on('draw', (ops) => (online ? online.sendDoodle(ops) : game?.draw(views.doodle.seat, ops)));
+views.doodle.on('guess', (text) => !!activeHuman()?.submit?.(text));
+views.doodle.on('got', () => sound.play('set'));
 // Pool online: the others see our cue as we aim.
 views.pool.on('aim', (aim) => online?.sendAim(aim));
 
@@ -134,6 +143,7 @@ hud.onGameInfo = () => {
   if (g?.kind === 'wordle') hud.overlay({ title: 'Scores', body: WordleUI.scoreTable(g.state, online ? online.seat : 0) });
   if (g?.kind === 'leastcount') hud.overlay({ title: 'Scores', body: LeastCountUI.scoreTable(g.state, online ? online.seat : 0) });
   if (g?.kind === 'poker') hud.overlay({ title: 'Stacks', body: PokerUI.stackTable(g.state, online ? online.seat : 0) });
+  if (g?.kind === 'doodle') hud.overlay({ title: 'Scores', body: DoodleUI.scoreTable(g.state, online ? online.seat : 0) });
   if (g?.kind === 'literature') hud.overlay({ title: 'Half-suits', body: LiteratureUI.scoreboard(g.state, online ? online.seat : 0) });
 };
 hud.onNewGame = () => (online ? online.confirmLeave() : startFlow());
@@ -172,6 +182,12 @@ function updateStatus() {
     const { text, mine } = LiteratureUI.literatureStatus(state, 0);
     hud.setStatus(text, mine);
     hud.setGameInfo(LiteratureUI.gameInfo(state), 'Half-suits');
+    return;
+  }
+  if (game.kind === 'doodle') {
+    const { text, mine } = DoodleUI.doodleStatus(state, 0);
+    hud.setStatus(text, mine);
+    hud.setGameInfo(DoodleUI.gameInfo(state), 'Scores');
     return;
   }
   if (game.kind === 'sudoku') {
@@ -223,6 +239,7 @@ function newGame(opts) {
     poker: [PokerGame, PokerAI, PokerUI.PokerHuman],
     bluff: [BluffGame, BluffAI, BluffUI.BluffHuman],
     literature: [LiteratureGame, LiteratureAI, LiteratureUI.LiteratureHuman],
+    doodle: [DoodleGame, DoodleAI, DoodleUI.DoodleHuman],
   }[kind];
   human = new Human(hud, view);
   const players = [{ name: opts.name || 'You', isHuman: true, controller: human }];
@@ -242,10 +259,12 @@ function newGame(opts) {
       cueLog(data.text, data.kind);
     } else if (type === 'toast') hud.toast(data.text, data.kind);
     // Call Bridge and Judgement: no chime for every card you play.
-    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
+    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast, doodle: DoodleUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
     // Bingo: players get ready one by one while everyone arranges. Wordle and Sudoku:
     // moves come in from everyone at once.
-    else if (type === 'state' && ['bingo', 'wordle', 'sudoku'].includes(current.kind)) view.layout();
+    else if (type === 'state' && ['bingo', 'wordle', 'sudoku', 'doodle'].includes(current.kind)) view.layout();
+    // Doodle: the drawing as it's made.
+    else if (type === 'strokes') view.layout();
     else if (type === 'gameover') onGameOver(data.winner);
     updateStatus();
   });
@@ -278,6 +297,8 @@ async function onGameOver(winner) {
     await hud.showResult(BluffUI.gameResult(finished.state, 0));
   } else if (finished.kind === 'literature') {
     await hud.showResult(LiteratureUI.gameResult(finished.state, 0));
+  } else if (finished.kind === 'doodle') {
+    await hud.showResult(DoodleUI.gameResult(finished.state, 0));
   } else {
     const sets = winner.piles.filter(R.isComplete).map((p) => p.color);
     const stats = `Finished on turn ${finished.state.turn} with ${[...new Set(sets)].length} complete sets.`;

@@ -4,6 +4,7 @@
 // the deck) gets a fresh alias, so a client can never track a known card into
 // someone's hand.
 import { randomInt } from 'node:crypto';
+import { maskWord } from '../src/doodle/rules.js';
 
 export class Viewer {
   constructor(seat) {
@@ -73,6 +74,33 @@ export class Viewer {
         answer: open ? state.answer : null,
         remaining: Math.max(0, state.endsAt - Date.now()),
         roundWinner: state.roundWinner?.id ?? null,
+        history: state.history,
+        winners: state.winners.map((p) => p.id),
+        cards,
+      };
+    }
+    if (game.kind === 'doodle') {
+      // The word only for the drawer, for whoever has guessed it, and once the turn's
+      // over; everyone else gets the blanks. The drawer's choices only for the drawer.
+      // A "close" note only for the guesser it's about.
+      const me = state.players[this.seat];
+      const drawing = state.drawer === this.seat;
+      const open = state.phase === 'reveal' || state.phase === 'over' || drawing || !!me?.guessed;
+      return {
+        players: state.players.map((p) => ({ id: p.id, score: p.score, gained: p.gained, guessed: p.guessed })),
+        turn: state.turn,
+        turns: state.turns,
+        drawer: state.drawer,
+        phase: state.phase,
+        choices: drawing && state.phase === 'pick' ? state.choices : [],
+        word: open ? state.word : null,
+        mask: state.word ? maskWord(state.word, state.revealed) : null,
+        ink: state.ink,
+        inkSeq: state.inkSeq,
+        feed: state.feed.filter((f) => f.kind !== 'close' || f.to === this.seat),
+        got: state.got.map((p) => p.id),
+        remaining: state.endsAt ? Math.max(0, state.endsAt - Date.now()) : 0,
+        length: state.phase === 'draw' && state.endsAt ? state.endsAt - state.startedAt : 0,
         history: state.history,
         winners: state.winners.map((p) => p.id),
         cards,

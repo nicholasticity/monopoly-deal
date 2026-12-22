@@ -182,6 +182,7 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
           case 'voice': return room.setVoice(member, msg.on, msg.muted);
           case 'rtc': return room.relay(member, msg.to, msg.data);
           case 'aim': return room.relayAim(member, msg);
+          case 'doodle': return room.drawDoodle(member, msg);
           case 'music': return room.musicOp(member, msg);
         }
       } catch (e) {

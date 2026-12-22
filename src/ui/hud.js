@@ -5,6 +5,7 @@ import * as R from '../game/rules.js';
 import { buildDeck as playingDeck, SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, setDeckStyle, suitLook, rankName, restyle } from '../render/deck-style.js';
 import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, pickerLevels } from '../game/settings.js';
+import { COLORS as DOODLE_COLORS, SIZES as DOODLE_SIZES, DRAW_SECONDS, PICK_SECONDS, doodleOf } from '../doodle/rules.js';
 import { buildDeck as leastCountDeck, ROUND_COUNTS, DEFAULT_ROUNDS, CAUGHT } from '../leastcount/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../poker/rules.js';
 import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
@@ -30,6 +31,7 @@ const BRANDS = {
   bingo: '<span class="logo bingo">BINGO</span>',
   wordle: '<span class="logo wordle">WORDLE</span>',
   sudoku: '<span class="logo sudoku">SUDOKU</span>',
+  doodle: '<span class="logo doodle">DOODLE</span>',
 };
 
 const brand = (kind) => (typeof BRANDS[kind] === 'function' ? BRANDS[kind]() : BRANDS[kind]);
@@ -73,6 +75,15 @@ function miniSudoku() {
   const cells = [['5', ''], ['3', 'm'], ['', 'e'], ['6', ''], ['', 'e'], ['9', 'm'], ['', 'e'], ['8', ''], ['1', 'm']];
   box.innerHTML = cells.map(([d, cls]) => `<i class="${cls}">${d || '·'}</i>`).join('');
   return box;
+}
+
+// A little drawing on paper for Doodle's tile on the home screen: the bots' own house.
+function miniDoodle() {
+  const paper = el('span', 'tile-doodle');
+  const strokes = doodleOf('house') ?? [];
+  const path = (s) => `<polyline points="${s.p.join(' ')}" stroke="${DOODLE_COLORS[s.c]}" stroke-width="${DOODLE_SIZES[s.w] * 1.6}" />`;
+  paper.innerHTML = `<svg viewBox="150 120 700 580" aria-hidden="true">${strokes.map(path).join('')}</svg>`;
+  return paper;
 }
 
 // Set once "Don't show this again" is ticked on the fantasy deck's guide.
@@ -185,7 +196,7 @@ export class Hud {
     this.brandEl.innerHTML = brand(kind);
     this.title = document.title = GAMES[kind].name;
     // Call Bridge and Judgement share their HUD pieces ("tricks").
-    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
+    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
     // The deck and discard counts come back with the next Monopoly Deal game.
     this.pilesEl.classList.add('idle');
     this.setGameInfo('');
@@ -711,7 +722,7 @@ export class Hud {
         const tile = el('button', `game-tile${kind === current ? ' last' : ''}`);
         const fan = tile.appendChild(el('span', 'tile-fan'));
         if (looks[kind]) for (const card of looks[kind]) fan.appendChild(thumb(card, { flipped: false }));
-        else fan.appendChild({ wordle: miniWordle, pool: miniPool, sudoku: miniSudoku }[kind]?.() ?? miniBingo());
+        else fan.appendChild({ wordle: miniWordle, pool: miniPool, sudoku: miniSudoku, doodle: miniDoodle }[kind]?.() ?? miniBingo());
         tile.appendChild(el('span', 'start-logo', brand(kind)));
         tile.appendChild(el('span', 'tile-text', esc(info.tagline)));
         // Wordle and Sudoku can be played alone too.
@@ -820,7 +831,7 @@ export class Hud {
           <div class="opt-row" id="opt-stack-row"><span>Stack</span><div class="seg" id="opt-stack">${STACKS.map((n) => `<button data-v="${n}" class="${n === (STACKS.includes(defaults.stack) ? defaults.stack : DEFAULT_STACK) ? 'on' : ''}">${n.toLocaleString('en-US')}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-blinds-row"><span>Blinds</span><div class="seg" id="opt-blinds">${BLINDS.map((b) => `<button data-v="${blindsKey(b)}" class="${blindsKey(b) === (BLINDS.some((x) => blindsKey(x) === defaults.blinds) ? defaults.blinds : blindsKey(DEFAULT_BLINDS)) ? 'on' : ''}">${blindsKey(b)}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-level-row"><span>Level</span><div class="seg" id="opt-level">${Object.entries(LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === level ? 'on' : ''}" title="${l.hint}">${l.name}</button>`).join('')}</div></div>
-          <button class="primary big" id="opt-start">${pool ? 'Rack them up' : this.game === 'poker' ? 'Shuffle up' : ['bingo', 'wordle', 'sudoku'].includes(this.game) ? 'Start the game' : 'Deal the cards'}</button>
+          <button class="primary big" id="opt-start">${pool ? 'Rack them up' : this.game === 'poker' ? 'Shuffle up' : ['bingo', 'wordle', 'sudoku'].includes(this.game) ? 'Start the game' : this.game === 'doodle' ? 'Pens out' : 'Deal the cards'}</button>
         </div>
         <div class="start-online">
           <button class="primary big" id="opt-create">Create a room</button>
@@ -982,7 +993,7 @@ export class Hud {
 
   showRules() {
     const body = el('div', 'rules');
-    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES, bluff: BLUFF_RULES, literature: LITERATURE_RULES }[this.game] ?? DEAL_RULES;
+    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES, bluff: BLUFF_RULES, literature: LITERATURE_RULES, doodle: DOODLE_RULES }[this.game] ?? DEAL_RULES;
     if (this.game === 'poker') body.querySelector('.pk-ranks-slot')?.replaceWith(handRankings());
     if (deckStyle() === 'colours' && PLAYING_CARD_GAMES.has(this.game)) body.prepend(colourOrderNote(this.game));
     // The fantasy deck's guide stays here after "Don't show this again".
@@ -1103,6 +1114,17 @@ const LITERATURE_RULES = `
         <li>When one team has no cards left, the team that still has cards claims whatever remains. If the turn is with the team that is out, that player chooses who on the other team makes those claims.</li>
       </ul>
       <p class="muted">The team with more half-suits wins. Four each is a tie. Online you have 60 seconds to ask or claim.</p>`;
+
+const DOODLE_RULES = `
+      <p><b>Goal:</b> the most points after everyone has drawn. One player draws a secret word and everyone else races to guess it.</p>
+      <ul>
+        <li><b>Drawing:</b> when it's your turn, pick one of three words, then draw it in ${DRAW_SECONDS} seconds. Pick a colour and a pen size under the canvas; the white pen rubs out, ↶ takes back your last line and 🗑 clears the canvas. No letters or numbers!</li>
+        <li><b>Guessing:</b> type what you think it is and press Enter. Guess as often as you like. Wrong guesses show for everyone; if yours is one letter off, you alone see that it's close.</li>
+        <li>The blanks above the canvas show how many letters the word has. A few letters show up as the time runs down.</li>
+        <li><b>Points:</b> the sooner you get it, the more you score (up to 250). The drawer scores 40 for each player who gets it, and 30 more if everyone does.</li>
+        <li>The turn ends when everyone has got it or the time runs out, and then the word is shown. The pen moves on round the table: everyone draws three times with up to three players, twice with four or five, and once with more.</li>
+      </ul>
+      <p class="muted">Bots draw a picture of their own at a person's pace, and guess as they go. You have ${PICK_SECONDS} seconds to pick a word.</p>`;
 
 // One line on the Colours deck, in the games whose rules talk about rank order.
 function colourOrderNote(game) {
