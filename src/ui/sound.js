@@ -3,6 +3,41 @@
 // starts then.
 const KEY = 'md-muted';
 const note = (midi) => 440 * 2 ** ((midi - 69) / 12);
+// How close two of the same effect may come (s): pool's clicks can come thick and fast.
+const GAPS = { clack: 0.02, cushion: 0.03, pocket: 0.08 };
+
+// Sample-built sounds (pool): each adds into d, at sr samples a second, from `at` (s).
+// pulse: the push of a hit lasting T (s) as it reaches the ear, the rate of change of
+// a half-sine shove: one sharp up-and-down, the shorter the brighter.
+function pulse(d, sr, at, T, amp) {
+  const i0 = Math.round(at * sr);
+  const n = Math.max(2, Math.round(T * sr));
+  for (let i = 0; i < n && i0 + i < d.length; i++) d[i0 + i] += amp * Math.cos((Math.PI * i) / n);
+}
+// grit: a dry crackle (differenced noise, so only highs) dying away over tau.
+function grit(d, sr, at, tau, amp) {
+  const i0 = Math.round(at * sr);
+  let last = 0;
+  for (let i = 0; i0 + i < d.length && i < tau * sr * 6; i++) {
+    const r = Math.random() * 2 - 1;
+    d[i0 + i] += amp * (r - last) * Math.exp(-i / (tau * sr));
+    last = r;
+  }
+}
+// rumble: a low, soft noise (averaged over `smooth` samples) dying away over tau, with
+// an optional fade-in (s): thuds, and a ball rolling away.
+function rumble(d, sr, at, tau, amp, smooth = 6, rise = 0) {
+  const i0 = Math.round(at * sr);
+  const buf = new Float32Array(smooth);
+  let sum = 0;
+  for (let i = 0; i0 + i < d.length && i < tau * sr * 6; i++) {
+    const r = Math.random() * 2 - 1;
+    sum += r - buf[i % smooth];
+    buf[i % smooth] = r;
+    const fade = rise ? Math.min(1, i / (rise * sr)) : 1;
+    d[i0 + i] += ((amp * sum) / Math.sqrt(smooth)) * Math.exp(-i / (tau * sr)) * fade;
+  }
+}
 
 // Each effect schedules its notes from time t; n is how many cards it is for.
 const EFFECTS = {
@@ -56,14 +91,60 @@ const EFFECTS = {
   flip: (s, t) => {
     for (let i = 0; i < 5; i++) s.noise(t + i * 0.12, { dur: 0.07, gain: 0.2, type: 'bandpass', freq: 1700, to: 800, q: 1.2 });
   },
-  // Pool: two balls knocking together, and one dropping into a pocket.
-  clack: (s, t) => {
-    s.noise(t, { dur: 0.035, gain: 0.3, type: 'bandpass', freq: 3200, q: 2 });
-    s.tone(t, 1900, { dur: 0.04, gain: 0.05, to: 1500 });
+  // Pool. Each is passed how hard (v, m/s). Pool balls are solid phenolic resin: two
+  // touch for only about a quarter of a millisecond and ring far too high to hear, so
+  // a knock is almost nothing but that pressure pulse, a hard, dry click with no ring
+  // (any tone at all is what makes a ball sound hollow), and a faint echo off the
+  // table. Each is built sample by sample (see pulse).
+  // Two balls knocking together: harder is louder, and a shorter, brighter pulse.
+  clack: (s, t, v = 1) => {
+    const k = Math.min(1, Math.max(0.03, v / 4));
+    s.pcm(t, 0.03, (d, sr) => {
+      pulse(d, sr, 0, 0.00038 - 0.00018 * k, 1);
+      grit(d, sr, 0, 0.0012, 0.22);
+      // The table under the balls, and the room: soft, late copies.
+      pulse(d, sr, 0.0065, 0.0009, 0.22);
+      pulse(d, sr, 0.0135, 0.0014, 0.1);
+    }, 0.12 + 0.75 * k);
   },
-  pocket: (s, t) => {
-    s.noise(t, { dur: 0.16, gain: 0.32, type: 'lowpass', freq: 600, to: 180 });
-    s.tone(t + 0.02, 110, { dur: 0.18, gain: 0.12, to: 70 });
+  // The cue's leather tip on the cue ball: the same click, softened by the leather.
+  cue: (s, t, v = 1) => {
+    const k = Math.min(1, Math.max(0.05, v / 6));
+    s.pcm(t, 0.03, (d, sr) => {
+      pulse(d, sr, 0, 0.0011 - 0.0004 * k, 1);
+      grit(d, sr, 0, 0.002, 0.12);
+      pulse(d, sr, 0.007, 0.0016, 0.15);
+    }, 0.12 + 0.4 * k);
+  },
+  // A ball into a cushion. A good cushion is quiet: the ball sinks into cloth-covered
+  // rubber for a few milliseconds, so it's a soft, muffled "tup", far gentler than two
+  // balls meeting and with no boom (a loud thud or a hollow knock is what players hear
+  // from a worn or loose rail). Only a hard hit adds a faint, dry tap from the wooden
+  // rail behind the rubber, and a brush of the cloth.
+  cushion: (s, t, v = 1) => {
+    const k = Math.min(1, Math.max(0.05, v / 3.5));
+    s.pcm(t, 0.03, (d, sr) => {
+      // The rubber taking the ball: a rounded push, quicker when hit harder.
+      pulse(d, sr, 0, 0.0016 - 0.0006 * k, 1);
+      // The cloth at the moment of contact.
+      grit(d, sr, 0, 0.0008, 0.05 + 0.08 * k);
+      // The wooden rail, just after.
+      pulse(d, sr, 0.0012, 0.0005, 0.25 * k * k);
+    }, 0.06 + 0.32 * k);
+  },
+  // A ball dropping: a knock on the pocket's lip, a soft thud into the pocket, and the
+  // ball rolling off down the return, knocking the balls already there.
+  pocket: (s, t, v = 1) => {
+    const k = Math.min(1, Math.max(0.2, v / 3));
+    s.pcm(t, 0.7, (d, sr) => {
+      pulse(d, sr, 0, 0.0009, 0.5 * k);
+      pulse(d, sr, 0.04, 0.004, 0.9);
+      rumble(d, sr, 0.04, 0.02, 0.5, 8);
+      rumble(d, sr, 0.12, 0.5, 0.06, 24, 0.12);
+      pulse(d, sr, 0.42, 0.0005, 0.22);
+      grit(d, sr, 0.42, 0.001, 0.06);
+      pulse(d, sr, 0.55, 0.0005, 0.12);
+    }, 0.35 + 0.35 * k);
   },
   // The discard pile riffled into a new deck.
   shuffle: (s, t) => {
@@ -131,7 +212,7 @@ class Sound {
     const ctx = this.ctx;
     if (this.muted || !ctx || ctx.state !== 'running' || !EFFECTS[name]) return;
     const now = ctx.currentTime;
-    if (now - (this.lastAt.get(name) ?? -1) < 0.04) return;
+    if (now - (this.lastAt.get(name) ?? -1) < (GAPS[name] ?? 0.04)) return;
     this.lastAt.set(name, now);
     EFFECTS[name](this, now + 0.01, n);
   }
@@ -143,6 +224,20 @@ class Sound {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     g.connect(this.out);
     return g;
+  }
+
+  // A sound built sample by sample: fill(data, sampleRate) writes dur seconds of it.
+  pcm(t, dur, fill, gain = 0.5) {
+    const ctx = this.ctx;
+    const buf = ctx.createBuffer(1, Math.ceil(dur * ctx.sampleRate), ctx.sampleRate);
+    fill(buf.getChannelData(0), ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.out);
+    src.start(t);
   }
 
   // A pitched note, optionally sliding to another pitch.

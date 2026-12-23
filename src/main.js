@@ -89,7 +89,7 @@ if (!localStorage.getItem('md-keys')) {
   localStorage.setItem('md-keys', '2');
 }
 const lastGame = localStorage.getItem('md-game');
-let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), rounds: roundCount(Number(localStorage.getItem('md-rounds'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
+let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), poolLevel: localStorage.getItem('md-pool-level') || 'normal', rounds: roundCount(Number(localStorage.getItem('md-rounds'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
 
 const activeHuman = () => (online ? online.human : human);
 
@@ -243,7 +243,7 @@ function newGame(opts) {
   }[kind];
   human = new Human(hud, view);
   const players = [{ name: opts.name || 'You', isHuman: true, controller: human }];
-  for (let i = 0; i < opts.opponents; i++) players.push({ name: BOT_NAMES[i], controller: new Bot({ delay: botDelay(kind) }) });
+  for (let i = 0; i < opts.opponents; i++) players.push({ name: BOT_NAMES[i], controller: new Bot({ delay: botDelay(kind), ...(kind === 'pool' && { level: opts.poolLevel }) }) });
   // Wordle on your own has no clock: a word lasts until you get it or run out of guesses.
   const untimed = kind === 'wordle' && !opts.opponents;
   game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, stack: opts.stack, blinds: opts.blinds, ...(untimed && { roundMs: 0 }) });
@@ -357,6 +357,7 @@ async function startFlow(notice = null, home = false) {
   settings = { ...settings, ...opts, ...own, mode: opts.mode === 'solo' ? 'solo' : 'online' };
   localStorage.setItem('md-scoring', settings.scoring);
   localStorage.setItem('md-level', settings.level);
+  if (settings.poolLevel) localStorage.setItem('md-pool-level', settings.poolLevel);
   localStorage.setItem('md-rounds', settings.rounds);
   localStorage.setItem('md-stack', settings.stack ?? DEFAULT_STACK);
   localStorage.setItem('md-blinds', settings.blinds ?? blindsKey(DEFAULT_BLINDS));

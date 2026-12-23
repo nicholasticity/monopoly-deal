@@ -1,11 +1,11 @@
 // 8-ball engine: owns state and runs the game. Same interface as the other engines
 // (events, sync, ask, abort), so the view, server and HUD can drive it.
 // Controllers answer chooseShot(game, me, { ballInHand }) with { dx, dy, power,
-// cue? }: the cue ball's direction and power (0–1), and with ball in hand where to put
-// it. The engine runs the shot (physics.js) and keeps it in state.shot, so a view can
+// spin?, cue? }: the cue ball's direction and power (0–1), where the cue strikes it
+// ({ x, y } off centre, see physics.js), and with ball in hand where to put it. The engine runs the shot (physics.js) and keeps it in state.shot, so a view can
 // replay it from the same positions while the engine waits for it to finish.
 import { GameAborted } from '../game/engine.js';
-import { simulate, STROKE_MS } from './physics.js';
+import { simulate, spinOf, STROKE_MS } from './physics.js';
 import * as R from './rules.js';
 import { planShot, placeCue } from './ai.js';
 
@@ -39,7 +39,7 @@ export class PoolGame {
       // (after a foul) or null.
       ballInHand: 'kitchen',
       shots: 0,
-      // The last shot: { no, from (the balls before it), dx, dy, power, time (s) }.
+      // The last shot: { no, from (the balls before it), dx, dy, power, spin, time (s) }.
       shot: null,
       // What the last shot did, for the status line.
       last: null,
@@ -116,7 +116,7 @@ export class PoolGame {
     const shot = await this.ask(p.controller.chooseShot(this, p, { ballInHand: hand }));
     const ok = shot && Number.isFinite(shot.dx) && Number.isFinite(shot.dy) && (shot.dx !== 0 || shot.dy !== 0) && Number.isFinite(shot.power);
     const placed = !hand || (shot?.cue && Number.isFinite(shot.cue.x) && Number.isFinite(shot.cue.y) && R.canPlace(state.balls, shot.cue.x, shot.cue.y, hand));
-    if (ok && placed) return { dx: shot.dx, dy: shot.dy, power: Math.max(0.03, Math.min(1, shot.power)), cue: hand ? shot.cue : null };
+    if (ok && placed) return { dx: shot.dx, dy: shot.dy, power: Math.max(0.03, Math.min(1, shot.power)), spin: spinOf(shot.spin), cue: hand ? shot.cue : null };
     const cue = hand ? (placed ? shot.cue : placeCue(this, p, hand, this.rng)) : null;
     return { ...planShot(this, p, cue, this.rng), cue };
   }
@@ -128,14 +128,14 @@ export class PoolGame {
     state.phase = 'aim';
     this.emit('turn', { player: p, what: 'shot' });
     await this.sync(0);
-    const { dx, dy, power, cue } = await this.chooseShot(p);
+    const { dx, dy, power, spin, cue } = await this.chooseShot(p);
     const cueBall = state.balls.find((b) => b.id === 0);
     if (cue) Object.assign(cueBall, { x: cue.x, y: cue.y, potted: false });
     const brk = state.shots === 0;
     const before = state.balls.map((b) => ({ ...b }));
-    const result = simulate(before, dx, dy, power);
+    const result = simulate(before, dx, dy, power, { spin });
     state.shots++;
-    state.shot = { no: state.shots, from: before, dx, dy, power, time: result.time };
+    state.shot = { no: state.shots, from: before, dx, dy, power, spin, time: result.time };
     state.balls = result.balls;
     state.ballInHand = null;
     state.phase = 'shot';

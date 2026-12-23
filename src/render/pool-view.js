@@ -4,25 +4,67 @@
 // screens, upright on tall ones, the break end nearest you), the cue to pull back for
 // power on its left and a wheel for fine aim on its right. Drag on the table to swing
 // the aim round the cue ball, or tap to aim at a spot; with ball in hand, drag the cue
-// ball itself. Shots are replayed from the engine's state.shot with the same physics,
-// after the cue's stroke. Everyone else's cue shows too: an online player's as they
+// ball itself. The cue ball over the wheel picks where the cue strikes it (spin): top
+// to follow through, bottom to draw back, a side for english off the cushions. Shots
+// are replayed from the engine's state.shot with the same physics, after the cue's
+// stroke. Everyone else's cue shows too: an online player's as they
 // aim (setRemoteAim), a bot's resting behind the cue ball while it thinks.
 import { TableView, AVATARS, div, setBox, esc } from './view.js';
-import { simulate, POCKETS, LENGTH, WIDTH, R, STROKE_MS } from '../pool/physics.js';
+import { simulate, spinOf, POCKETS, LENGTH, WIDTH, R, STROKE_MS } from '../pool/physics.js';
 import { canPlace, targets, GROUPS, EIGHT, HEAD_SPOT, HEAD_STRING, FOOT_SPOT, teamOf, ballsLeft } from '../pool/rules.js';
 import { sound } from '../ui/sound.js';
 
 // Wood and cushion round the playing surface, in metres.
-const RAIL = 0.11;
+const RAIL = 0.09;
 // Steps of the physics per recorded frame (the physics runs at 500 steps a second);
 // the replay draws between frames, so this only needs to be fine enough for curves.
 const FRAME_STEPS = 4;
 // How long a potted ball takes to sink into its pocket (s).
 const SINK = 0.18;
-// A ball's own features (its axes): the number spots on z (both ends), and a stripe
-// ball's band round y.
-const SPOT = 0.88;
+// A ball's own features (its axes, which turn as it rolls): its two number circles,
+// round z (where z is beyond SPOT: a circle about 0.6 of the ball across), and a stripe
+// ball's band round y (through which the circles sit, as on real stripes).
+const SPOT = 0.8;
+const SPOT_R = Math.sqrt(1 - SPOT * SPOT);
 const BAND = 0.52;
+// Each number drawn once, black on clear, GLYPH pixels square, to paint onto the
+// circles as they turn.
+const GLYPH = 64;
+const GLYPHS = new Map();
+function glyph(id) {
+  if (GLYPHS.has(id)) return GLYPHS.get(id);
+  const c = document.createElement('canvas');
+  c.width = c.height = GLYPH;
+  const g = c.getContext('2d');
+  const text = String(id);
+  g.fillStyle = '#000';
+  g.font = `800 ${GLYPH * 0.74}px "Segoe UI", Roboto, Arial, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  // Two digits squeezed to fit the circle.
+  const fit = Math.min(1, (GLYPH * 0.84) / g.measureText(text).width);
+  g.translate(GLYPH / 2, GLYPH / 2 + GLYPH * 0.04);
+  g.scale(fit, 1);
+  g.fillText(text, 0, 0);
+  const data = g.getImageData(0, 0, GLYPH, GLYPH).data;
+  const alpha = new Float32Array(GLYPH * GLYPH);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[4 * i + 3] / 255;
+  GLYPHS.set(id, alpha);
+  return alpha;
+}
+// How much ink the number has at (u, v) on its circle (each −1 to 1), smoothed between
+// the glyph's pixels.
+function ink(alpha, u, v) {
+  const x = ((u + 1) / 2) * GLYPH - 0.5;
+  const y = ((v + 1) / 2) * GLYPH - 0.5;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  if (x0 < 0 || y0 < 0 || x0 >= GLYPH - 1 || y0 >= GLYPH - 1) return 0;
+  const fx = x - x0;
+  const fy = y - y0;
+  const k = y0 * GLYPH + x0;
+  return (alpha[k] * (1 - fx) + alpha[k + 1] * fx) * (1 - fy) + (alpha[k + GLYPH] * (1 - fx) + alpha[k + GLYPH + 1] * fx) * fy;
+}
 // The light, from the top left (screen space, unit length), and the highlight halfway
 // between it and the eye.
 const LIGHT = norm3(-0.45, -0.55, 0.7);
@@ -65,6 +107,9 @@ const NUDGE = Math.PI / 720;
 const TAP = 6;
 const BALL_COLORS = { 1: '#f2c200', 2: '#1d4fcf', 3: '#d4231e', 4: '#5b2b8c', 5: '#f07a10', 6: '#118447', 7: '#7d1d1d', 8: '#141414' };
 const colorOf = (i) => AVATARS[i % AVATARS.length];
+// The power cue's pull to the shot's power: gentle at first, so a soft touch is easy
+// to find with a finger, and all the way back is still full power.
+export const powerOf = (pull) => Math.max(0, Math.min(1, pull)) ** 1.5;
 const hypot = (x, y) => Math.sqrt(x * x + y * y);
 
 export class PoolView extends TableView {
@@ -83,6 +128,7 @@ export class PoolView extends TableView {
     this.cardsEl = div('pool-cards hidden', this.panelLayer);
     this.buildPower();
     this.buildWheel();
+    this.buildSpin();
     this.hintEl = div('pool-hint hidden', this.panelLayer);
     // The shot being replayed.
     this.anim = null;
@@ -103,6 +149,8 @@ export class PoolView extends TableView {
     this.spins = new Map();
     this.lastAt = new Map();
     this.art = new Map();
+    // Where our cue will strike the cue ball ({ x, y }, each −1 to 1; see physics.js).
+    this.spin = { x: 0, y: 0 };
     // Our aim as last sent to the others (online), to send only changes.
     this.sentAim = '';
     this.handlers.aim = () => {};
@@ -135,7 +183,7 @@ export class PoolView extends TableView {
       if (start == null) return;
       start = null;
       const pull = this.aim?.pull ?? 0;
-      if (shoot && pull > 0.03) this.shoot(pull);
+      if (shoot && pull > 0.03) this.shoot(powerOf(pull));
       else this.setPull(0);
     };
     el.addEventListener('pointerup', () => release(true));
@@ -164,6 +212,80 @@ export class PoolView extends TableView {
     const stop = () => (last = null);
     el.addEventListener('pointerup', stop);
     el.addEventListener('pointercancel', stop);
+  }
+
+  // The spin picker: a little cue ball over the wheel shows where the cue will strike;
+  // a tap opens a big one to tap or drag the spot on.
+  buildSpin() {
+    const btn = (this.spinBtn = div('pool-spin hidden', this.panelLayer));
+    btn.title = 'Spin: where the cue strikes the cue ball';
+    this.spinBtnDot = div('ps-dot', btn);
+    btn.addEventListener('click', () => this.aim && this.openSpin());
+    const pad = (this.spinPad = div('pool-spin-pad hidden', this.panelLayer));
+    const card = div('psp-card', pad);
+    div('psp-title', card, 'Spin');
+    const ball = (this.spinBall = div('psp-ball', card));
+    // Arrow keys move the spot too.
+    ball.tabIndex = 0;
+    ball.setAttribute('role', 'application');
+    ball.setAttribute('aria-label', 'Where the cue strikes the cue ball: arrow keys move it');
+    ball.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, 0.25], ArrowDown: [0, -0.25] }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setSpin({ x: this.spin.x + step[0], y: this.spin.y + step[1] });
+    });
+    this.spinDot = div('psp-dot', ball);
+    div('psp-hint', card, 'Top follows through · bottom draws back · sides kick off the cushions');
+    const row = div('psp-row', card);
+    const centre = document.createElement('button');
+    centre.textContent = 'Centre';
+    centre.addEventListener('click', () => this.setSpin({ x: 0, y: 0 }));
+    const done = document.createElement('button');
+    done.className = 'primary';
+    done.textContent = 'Done';
+    done.addEventListener('click', () => this.closeSpin());
+    row.append(centre, done);
+    pad.addEventListener('pointerdown', (e) => e.target === pad && this.closeSpin());
+    let held = false;
+    const at = (e) => {
+      const r = ball.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      const y = 1 - ((e.clientY - r.top) / r.height) * 2;
+      // The cue can't strike further out than the rim the picker draws (80% across).
+      this.setSpin({ x: x / 0.8, y: y / 0.8 });
+    };
+    ball.addEventListener('pointerdown', (e) => {
+      held = true;
+      ball.setPointerCapture(e.pointerId);
+      at(e);
+    });
+    ball.addEventListener('pointermove', (e) => held && at(e));
+    ball.addEventListener('pointerup', () => (held = false));
+    ball.addEventListener('pointercancel', () => (held = false));
+  }
+
+  setSpin(v) {
+    this.spin = spinOf(v);
+    const place = (el) => {
+      el.style.setProperty('--sx', (this.spin.x * 0.8).toFixed(3));
+      el.style.setProperty('--sy', (-this.spin.y * 0.8).toFixed(3));
+    };
+    place(this.spinDot);
+    place(this.spinBtnDot);
+    this.spinBtn.classList.toggle('set', this.spin.x !== 0 || this.spin.y !== 0);
+    this.draw();
+  }
+
+  openSpin() {
+    this.setSpin(this.spin);
+    this.spinPad.classList.remove('hidden');
+    this.spinBall.focus({ preventScroll: true });
+  }
+
+  closeSpin() {
+    this.spinPad.classList.add('hidden');
   }
 
   listen() {
@@ -222,7 +344,7 @@ export class PoolView extends TableView {
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', () => (this.drag = null));
     document.addEventListener('keydown', (e) => {
-      if (!this.aim || this.root.hidden || e.target.closest?.('input, textarea') || document.querySelector('#modal-layer > .modal-backdrop:not(.hidden), body > .modal-backdrop.top')) return;
+      if (!this.aim || this.root.hidden || !this.spinPad.classList.contains('hidden') || e.target.closest?.('input, textarea') || document.querySelector('#modal-layer > .modal-backdrop:not(.hidden), body > .modal-backdrop.top')) return;
       const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') this.turn((k === 'ArrowLeft' ? -1 : 1) * NUDGE * (e.shiftKey ? 8 : 1));
       else if (k === 'ArrowUp' || k === 'ArrowDown') {
@@ -237,10 +359,10 @@ export class PoolView extends TableView {
   // ---------- other players' cues ----------
 
   // Online: another player's cue, as they line up.
-  setRemoteAim({ seat, dx, dy, pull, cue }) {
+  setRemoteAim({ seat, dx, dy, pull, cue, spin }) {
     const state = this.game?.state;
     if (!state || state.phase !== 'aim' || state.current !== seat || seat === this.seat) return;
-    this.remote = { seat, dir: { x: dx, y: dy }, pull, cue };
+    this.remote = { seat, dir: { x: dx, y: dy }, pull, cue, spin: spinOf(spin) };
     if (!this.anim) this.draw();
   }
 
@@ -249,11 +371,11 @@ export class PoolView extends TableView {
   // the nearest ball they may hit. null: no cue (the cue ball isn't on the table).
   pose() {
     const { state } = this.game;
-    if (this.aim) return { dir: this.aim.dir, cue: this.aim.cue, pull: this.aim.pull, mine: true };
+    if (this.aim) return { dir: this.aim.dir, cue: this.aim.cue, pull: this.aim.pull, power: this.aim.pull > 0 ? powerOf(this.aim.pull) : this.aim.power, spin: this.spin, mine: true };
     if (state.phase !== 'aim') return null;
     const r = this.remote;
     const cueBall = state.balls.find((b) => b.id === 0);
-    if (r?.seat === state.current) return { dir: r.dir, cue: r.cue ?? cueBall, pull: r.pull, guide: true };
+    if (r?.seat === state.current) return { dir: r.dir, cue: r.cue ?? cueBall, pull: r.pull, power: r.pull > 0 ? powerOf(r.pull) : 0.5, spin: r.spin, guide: true };
     if (cueBall.potted) return null;
     const shooter = state.players[state.current];
     const legal = targets(state.balls, state.groups[shooter?.team ?? 0]);
@@ -298,6 +420,8 @@ export class PoolView extends TableView {
     // After a scratch the cue ball comes back where it may go (it can be dragged).
     const cue = cueBall.potted ? this.freeSpot(hand) : { x: cueBall.x, y: cueBall.y };
     this.aim = { hand, cue, dir: null, pull: 0, power: state.shots === 0 ? 0.9 : 0.5, resolve };
+    // Each shot starts from a centre hit.
+    this.setSpin({ x: 0, y: 0 });
     this.aimDefault();
     this.refresh();
   }
@@ -305,6 +429,9 @@ export class PoolView extends TableView {
   stopAim() {
     this.aim = null;
     this.drag = null;
+    this.closeSpin();
+    // The picker goes back to a centre hit for the next shot.
+    this.setSpin({ x: 0, y: 0 });
     this.refresh();
   }
 
@@ -361,7 +488,7 @@ export class PoolView extends TableView {
   shoot(power) {
     const a = this.aim;
     if (!a?.dir || power < 0.03) return;
-    const shot = { dx: a.dir.x, dy: a.dir.y, power: Math.min(1, power), cue: a.hand ? a.cue : null };
+    const shot = { dx: a.dir.x, dy: a.dir.y, power: Math.min(1, power), spin: { ...this.spin }, cue: a.hand ? a.cue : null };
     const resolve = a.resolve;
     this.stopAim();
     resolve(shot);
@@ -380,7 +507,7 @@ export class PoolView extends TableView {
     this.root.classList.toggle('aiming', !!a);
     this.hintEl.classList.remove('warn');
     const short = this.root.classList.contains('small');
-    const how = short ? 'Drag to aim · pull the cue down to shoot' : 'Drag on the table to aim, or tap a ball · pull the cue down to shoot';
+    const how = short ? 'Drag to aim · pull the cue down to shoot' : 'Drag on the table to aim, or tap a ball · cue ball on the right for spin · pull the cue down to shoot';
     this.hintEl.textContent = !a ? '' : `${how}${a.hand ? (short ? ' · drag the cue ball' : ' · ball in hand: drag the cue ball') : ''}`;
     this.layoutPower();
     this.draw();
@@ -389,7 +516,7 @@ export class PoolView extends TableView {
   layoutPower() {
     const pull = this.aim?.pull ?? 0;
     this.powerEl.style.setProperty('--pull', pull.toFixed(3));
-    this.powerText.textContent = pull > 0 ? `${Math.round(pull * 100)}%` : '';
+    this.powerText.textContent = pull > 0 ? `${Math.round(powerOf(pull) * 100)}%` : '';
   }
 
   // ---------- setup ----------
@@ -440,7 +567,7 @@ export class PoolView extends TableView {
     this.deadline = null;
     cancelAnimationFrame(this.raf);
     super.detach();
-    for (const e of [this.cardsEl, this.powerEl, this.wheelEl, this.hintEl]) e.classList.add('hidden');
+    for (const e of [this.cardsEl, this.powerEl, this.wheelEl, this.spinBtn, this.spinPad, this.hintEl]) e.classList.add('hidden');
   }
 
   // ---------- geometry ----------
@@ -453,8 +580,8 @@ export class PoolView extends TableView {
     const portrait = ins.portrait;
     const n = this.game?.state.players.length ?? 2;
     const small = w < 700 || h < 540;
-    const pad = small ? 8 : 14;
-    const gap = small ? 6 : 12;
+    const pad = small ? 6 : 14;
+    const gap = small ? 5 : 12;
     const W = w - 2 * pad;
     const cardH = small ? 58 : 66;
     const vsW = small ? 30 : 56;
@@ -462,7 +589,8 @@ export class PoolView extends TableView {
     const top = ins.top + 6;
     const cardsX = pad + (W - (2 * cardW + vsW + 2 * gap)) / 2;
     const cards = { x: cardsX, y: top, w: 2 * cardW + vsW + 2 * gap, h: cardH, cardW, vsW, gap };
-    const side = small ? 34 : 46;
+    // Slim controls on a phone, so the table (and its balls) gets the width.
+    const side = small ? 30 : 46;
     const hintH = small ? 18 : 22;
     const areaTop = top + cardH + gap;
     // Tall screens keep the status row clear at the bottom (ins.bottom).
@@ -477,12 +605,13 @@ export class PoolView extends TableView {
     const table = { x: pad + (W - tw) / 2, y: areaTop + (areaH - th) / 2, w: tw, h: th, s };
     const barH = th * 0.82;
     const power = { x: table.x - gap - side, y: table.y + (th - barH) / 2, w: side, h: barH };
-    const wheel = { x: table.x + tw + gap, y: table.y + (th - barH) / 2, w: side, h: barH };
+    const spinBox = { x: table.x + tw + gap, y: table.y + (th - barH) / 2, w: side, h: side };
+    const wheel = { x: spinBox.x, y: spinBox.y + side + gap, w: side, h: barH - side - gap };
     const hint = { x: pad, y: table.y + th + 2, w: W, h: hintH };
     // No hand tray: the status row (tall screens) sits at the very bottom.
     const hand = { x0: pad, x1: w - pad, top: h, h: 0, cw: 0, visible: 0 };
     const mid = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head: cardH, side: 0, lead: cardH, inner: 8, panels: [], cards, table, power, wheel, hint, hand, dock: h - hint.y, deck: mid, discard: mid };
+    this.geo = { portrait, head: cardH, side: 0, lead: cardH, inner: 8, panels: [], cards, table, power, wheel, spin: spinBox, hint, hand, dock: h - hint.y, deck: mid, discard: mid };
     this.layoutKey = `pool:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
@@ -509,10 +638,10 @@ export class PoolView extends TableView {
   layout() {
     const game = this.game;
     if (!this.canvas) return;
-    for (const e of [this.canvas, this.cardsEl, this.powerEl, this.wheelEl, this.hintEl]) e.classList.toggle('hidden', !game);
+    for (const e of [this.canvas, this.cardsEl, this.powerEl, this.wheelEl, this.spinBtn, this.hintEl]) e.classList.toggle('hidden', !game);
     if (!game) return;
     const { state } = game;
-    const { table, cards, power, wheel, hint } = this.geo;
+    const { table, cards, power, wheel, spin, hint } = this.geo;
     setBox(this.canvas, table);
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.round(table.w * dpr);
@@ -524,6 +653,9 @@ export class PoolView extends TableView {
     setBox(this.cardsEl, cards);
     setBox(this.powerEl, power);
     setBox(this.wheelEl, wheel);
+    setBox(this.spinBtn, spin);
+    // The spin picker sits over the table, dimming it.
+    setBox(this.spinPad, table);
     setBox(this.hintEl, hint);
     this.cardsEl.style.setProperty('--card-w', `${cards.cardW}px`);
     this.cardsEl.style.setProperty('--vs-w', `${cards.vsW}px`);
@@ -531,8 +663,8 @@ export class PoolView extends TableView {
     // A new shot: replay it.
     if (state.shot && state.shot.no !== this.played) {
       this.played = state.shot.no;
-      const { from, dx, dy, power: pw } = state.shot;
-      const r = simulate(from, dx, dy, pw, { record: FRAME_STEPS });
+      const { from, dx, dy, power: pw, spin } = state.shot;
+      const r = simulate(from, dx, dy, pw, { record: FRAME_STEPS, spin });
       const cue = from.find((b) => b.id === 0);
       const pre = { from: this.lastCue?.dir ?? { x: dx, y: dy }, to: { x: dx, y: dy }, cue: { x: cue.x, y: cue.y }, power: pw };
       // Each potted ball: when it dropped, where it was last seen, and its pocket.
@@ -543,7 +675,7 @@ export class PoolView extends TableView {
         while (i > 0 && Number.isNaN(r.frames[i][2 * pk.id])) i--;
         sinks.set(pk.id, { t, x: r.frames[i][2 * pk.id], y: r.frames[i][2 * pk.id + 1], pocket: POCKETS[pk.pocket] });
       });
-      this.anim = { frames: r.frames, dt: r.frameDt, start: performance.now() + STROKE_MS, pre, from, sinks, hits: r.events.hits, drops: r.events.drops, heard: 0, dropped: 0, lastClack: -1 };
+      this.anim = { frames: r.frames, dt: r.frameDt, start: performance.now() + STROKE_MS, pre, from, sinks, hits: r.events.hits, drops: r.events.drops, cushions: r.events.cushions ?? [], heard: 0, dropped: 0, thuds: 0, lastClack: -1, lastThud: -1, struck: false };
       this.remote = null;
       if (this.aim) this.stopAim();
     }
@@ -572,16 +704,27 @@ export class PoolView extends TableView {
     const t = (performance.now() - a.start) / 1000;
     if (t < 0) return a.from;
     const i = Math.min(a.frames.length - 1, Math.floor(t / a.dt));
-    while (a.heard < a.hits.length && a.hits[a.heard].t <= t) {
-      const hit = a.hits[a.heard++];
-      if (hit.speed > 0.15 && t - a.lastClack > 0.04) {
-        sound.play('clack');
-        a.lastClack = t;
+    if (!a.struck) {
+      a.struck = true;
+      sound.play('cue', a.pre.power * 7);
+    }
+    while (a.thuds < a.cushions.length && a.cushions[a.thuds].t <= t) {
+      const c = a.cushions[a.thuds++];
+      if (c.speed > 0.12 && t - a.lastThud > 0.03) {
+        sound.play('cushion', c.speed);
+        a.lastThud = t;
       }
     }
+    // The knocks since the last frame: one click, as hard as the hardest of them.
+    let knock = 0;
+    while (a.heard < a.hits.length && a.hits[a.heard].t <= t) knock = Math.max(knock, a.hits[a.heard++].speed);
+    if (knock > 0.06 && t - a.lastClack > 0.02) {
+      sound.play('clack', knock);
+      a.lastClack = t;
+    }
     while (a.dropped < a.drops.length && a.drops[a.dropped].t <= t) {
+      sound.play('pocket', a.drops[a.dropped].speed ?? 1);
       a.dropped++;
-      sound.play('pocket');
     }
     const last = a.frames.length - 1;
     // The replay runs on after the last frame for the last ball to finish sinking.
@@ -619,7 +762,7 @@ export class PoolView extends TableView {
       const dy = b.y - was.y;
       const d = hypot(dx, dy);
       if (d < 1e-7 || d > 0.3) continue;
-      const prev = this.spins.get(b.id) ?? IDENTITY;
+      const prev = this.spins.get(b.id) ?? this.restingTurn();
       const m = turned(prev, -dy / d, dx / d, d / R);
       const n = (prev.n ?? 0) + 1;
       const kept = n % 64 ? m : squared(m);
@@ -700,7 +843,7 @@ export class PoolView extends TableView {
     if (pose?.dir) this.drawCue(ctx, s, pose);
     // Online: our aim, for the others to watch (only when it changes).
     if (a?.dir) {
-      const aim = { dx: +a.dir.x.toFixed(5), dy: +a.dir.y.toFixed(5), pull: +a.pull.toFixed(3), cue: a.hand ? { x: +a.cue.x.toFixed(5), y: +a.cue.y.toFixed(5) } : null };
+      const aim = { dx: +a.dir.x.toFixed(5), dy: +a.dir.y.toFixed(5), pull: +a.pull.toFixed(3), cue: a.hand ? { x: +a.cue.x.toFixed(5), y: +a.cue.y.toFixed(5) } : null, spin: { x: +this.spin.x.toFixed(3), y: +this.spin.y.toFixed(3) } };
       const key = JSON.stringify(aim);
       if (key !== this.sentAim) {
         this.sentAim = key;
@@ -805,32 +948,26 @@ export class PoolView extends TableView {
     ctx.fill();
   }
 
-  // A ball, as a lit sphere turned however it has rolled (its number spots and stripe
-  // turn with it), and its number on whichever spot faces up. Sinking: smaller, fainter.
+  // A ball, as a lit sphere turned however it has rolled: its number circles and a
+  // stripe's band roll with it, so a number tips, turns and goes out of sight round the
+  // ball as it rolls. Sinking: smaller, fainter.
   drawBall(ctx, b, s) {
     const p = this.toScreen(b.x, b.y);
     const r = R * s * (1 - 0.45 * (b.sink ?? 0));
     const dpr = this.canvas.width / this.geo.table.w;
     const size = Math.max(4, Math.ceil(2 * r * dpr));
-    const m = this.spins.get(b.id) ?? IDENTITY;
+    const m = this.spins.get(b.id) ?? this.restingTurn();
     ctx.save();
     ctx.globalAlpha = 1 - 0.75 * (b.sink ?? 0);
     ctx.drawImage(this.paintBall(b.id, size, m), p.x - r, p.y - r, 2 * r, 2 * r);
-    if (b.id && r > 5) {
-      // The spot facing up (z > 0 of the two), seen from above.
-      const sign = m[8] >= 0 ? 1 : -1;
-      const up = sign * m[8];
-      if (up > 0.3) {
-        const o = this.toScreenDir(sign * m[2], sign * m[5]);
-        ctx.globalAlpha *= Math.min(1, (up - 0.3) / 0.3);
-        ctx.fillStyle = '#111';
-        ctx.font = `800 ${Math.max(5, r * 0.6 * Math.sqrt(up))}px "Segoe UI", Arial, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(b.id), p.x + o.x * r, p.y + o.y * r + r * 0.04);
-      }
-    }
     ctx.restore();
+  }
+
+  // How a ball sits before it has rolled: a number circle facing up, the number upright
+  // as you look at the table (either way round).
+  restingTurn() {
+    // Upright on screen: the glyph's down (the ball's y) along the screen's down.
+    return this.geo.portrait ? [0, -1, 0, 1, 0, 0, 0, 0, 1] : IDENTITY;
   }
 
   // A table direction (x, y) on screen.
@@ -839,8 +976,8 @@ export class PoolView extends TableView {
   }
 
   // A ball's picture, `size` pixels across, turned by m: every pixel of the disc is a
-  // point on the sphere, coloured by where it is on the ball (spot, stripe or not) and
-  // lit. Cached until the ball turns.
+  // point on the sphere, coloured by where it is on the ball (number circle, with its
+  // number, stripe or not) and lit. Cached until the ball turns.
   paintBall(id, size, m) {
     let art = this.art.get(id);
     if (!art) {
@@ -859,6 +996,8 @@ export class PoolView extends TableView {
     const white = rgb('#f7f3e8');
     const color = id === 0 ? white : rgb(BALL_COLORS[stripe ? id - 8 : id]);
     const half = size / 2;
+    const alpha = id ? glyph(id) : null;
+    const black = [17, 17, 17];
     for (let j = 0; j < size; j++) {
       const Y = (j + 0.5 - half) / half;
       for (let i = 0; i < size; i++) {
@@ -869,10 +1008,17 @@ export class PoolView extends TableView {
         // The point on the table's axes, then on the ball's own.
         const tx = portrait ? -Y : X;
         const ty = portrait ? X : Y;
+        const qx = m[0] * tx + m[3] * ty + m[6] * Z;
         const qy = m[1] * tx + m[4] * ty + m[7] * Z;
         const qz = m[2] * tx + m[5] * ty + m[8] * Z;
-        const spot = qz > SPOT || qz < -SPOT;
-        const base = id === 0 || spot ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
+        let base = id === 0 ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
+        if (alpha && (qz > SPOT || qz < -SPOT)) {
+          // On a number circle: white, with the number's ink (the far circle's number
+          // reads the other way round, as on a real ball).
+          const u = (qz > 0 ? qx : -qx) / SPOT_R;
+          const a = ink(alpha, u, qy / SPOT_R);
+          base = a > 0 ? [white[0] + (black[0] - white[0]) * a, white[1] + (black[1] - white[1]) * a, white[2] + (black[2] - white[2]) * a] : white;
+        }
         const diffuse = Math.max(0, X * LIGHT[0] + Y * LIGHT[1] + Z * LIGHT[2]);
         const h = Math.max(0, X * HALF[0] + Y * HALF[1] + Z * HALF[2]);
         const spec = h ** 48 * 0.8 + h ** 8 * 0.12;
@@ -970,12 +1116,6 @@ export class PoolView extends TableView {
       const full = Math.max(0, u.x * n.x + u.y * n.y);
       const reach = 0.5;
       line(hit, { x: hit.x + n.x * reach * full, y: hit.y + n.y * reach * full }, bad ? red : white, 2);
-      // The cue ball goes off at right angles to the object ball's line.
-      let tx = -n.y;
-      let ty = n.x;
-      if (tx * u.x + ty * u.y < 0) [tx, ty] = [-tx, -ty];
-      const glance = Math.sqrt(Math.max(0, 1 - full * full));
-      line(at, { x: at.x + tx * reach * glance, y: at.y + ty * reach * glance }, 'rgba(255, 255, 255, 0.55)', 1.4);
       if (bad) {
         const q = this.toScreen(hit.x, hit.y);
         const k = R * s * 0.7;
