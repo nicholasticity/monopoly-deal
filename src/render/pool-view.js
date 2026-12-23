@@ -715,12 +715,12 @@ export class PoolView extends TableView {
         a.lastThud = t;
       }
     }
-    while (a.heard < a.hits.length && a.hits[a.heard].t <= t) {
-      const hit = a.hits[a.heard++];
-      if (hit.speed > 0.06 && t - a.lastClack > 0.02) {
-        sound.play('clack', hit.speed);
-        a.lastClack = t;
-      }
+    // The knocks since the last frame: one click, as hard as the hardest of them.
+    let knock = 0;
+    while (a.heard < a.hits.length && a.hits[a.heard].t <= t) knock = Math.max(knock, a.hits[a.heard++].speed);
+    if (knock > 0.06 && t - a.lastClack > 0.02) {
+      sound.play('clack', knock);
+      a.lastClack = t;
     }
     while (a.dropped < a.drops.length && a.drops[a.dropped].t <= t) {
       sound.play('pocket', a.drops[a.dropped].speed ?? 1);
