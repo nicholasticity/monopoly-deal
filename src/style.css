@@ -2448,7 +2448,8 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 /* ---------- phones: a thumb-sized top bar ---------- */
 #btn-more { display: none; }
 #btn-more.on { background: var(--fill-hover); }
-.more-menu { min-width: 190px; }
+.more-menu { width: max-content; min-width: 180px; }
+.more-menu .popup-item { justify-content: flex-start; }
 .more-menu .popup-item { gap: 12px; padding: 12px 14px; font-size: 0.98rem; }
 .more-menu svg.i { width: 20px; height: 20px; opacity: 0.85; }
 @media (max-width: 640px) {
