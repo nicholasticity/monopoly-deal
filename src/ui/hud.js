@@ -12,6 +12,7 @@ import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { sound } from './sound.js';
+import { icon } from './icons.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -161,6 +162,10 @@ export class Hud {
     this.onStopGame = () => {};
     this.onGameInfo = () => {};
 
+    // The top bar's icons (line icons, so they look the same on every phone).
+    for (const [id, name] of [['chat', 'chat'], ['voice', 'mic'], ['music', 'music'], ['sound', 'sound'], ['log', 'log'], ['rules', 'help'], ['stop', 'stop'], ['new', 'restart']]) {
+      $(`#btn-${id} .ico`).innerHTML = icon(name);
+    }
     $('#btn-end').addEventListener('click', () => this.onEndTurn());
     this.newBtn.addEventListener('click', () => this.onNewGame());
     this.stopBtn.addEventListener('click', () => this.onStopGame());
@@ -237,7 +242,7 @@ export class Hud {
   setOnline(on) {
     this.online = on;
     this.newBtn.title = on ? 'Leave room' : 'New game';
-    this.newBtn.querySelector('.ico').textContent = on ? '🚪' : '🔄';
+    this.newBtn.querySelector('.ico').innerHTML = icon(on ? 'leave' : 'restart');
     this.newBtn.querySelector('.txt').textContent = this.newBtn.title;
     this.chatBtn.classList.toggle('hidden', !on);
     this.voiceBtn.classList.toggle('hidden', !on);
@@ -256,7 +261,7 @@ export class Hud {
   // Sound on/off; the choice is remembered for the next visit.
   setMuted(muted) {
     sound.setMuted(muted);
-    this.soundBtn.querySelector('.ico').textContent = muted ? '🔇' : '🔊';
+    this.soundBtn.querySelector('.ico').innerHTML = icon(muted ? 'soundOff' : 'sound');
     this.soundBtn.querySelector('.txt').textContent = muted ? 'Muted' : 'Sound';
     this.soundBtn.title = muted ? 'Sound off' : 'Sound on';
   }
@@ -267,6 +272,7 @@ export class Hud {
     b.classList.toggle('on', state === 'on');
     b.classList.toggle('mic-off', state === 'muted');
     b.classList.toggle('talking', talking);
+    b.querySelector('.ico').innerHTML = icon(state === 'muted' ? 'micOff' : 'mic');
     b.querySelector('.txt').textContent = state === 'off' ? 'Voice' : state === 'muted' ? 'Mic off' : 'Mic on';
     b.title = state === 'off' ? 'Join voice chat' : state === 'muted' ? 'Voice chat · your mic is off (M)' : 'Voice chat · your mic is on (M)';
   }
@@ -708,7 +714,7 @@ export class Hud {
       const top = el('div', 'home-level');
       const cardsView = el('div', 'home-level');
       top.appendChild(el('p', 'tagline', 'Pick a game. Each one plays against the computer or online with friends.'));
-      const back = el('button', 'ghost back-home', '← Games');
+      const back = el('button', 'ghost back-home', `${icon('back')}Games`);
       back.type = 'button';
       back.title = 'Back to all games';
       cardsView.append(back, el('p', 'tagline', 'Pick a card game.'));
@@ -751,7 +757,7 @@ export class Hud {
           const names = cardKeys.map((k) => GAMES[k].name);
           cardsTile.appendChild(el('span', 'tile-text', `${names.slice(0, -1).join(', ')} and ${names.at(-1)}.`));
           cardsTile.appendChild(el('span', 'tile-meta muted', `${names.length} card games`));
-          cardsTile.appendChild(el('span', 'cards-go', '<i aria-hidden="true"></i>'));
+          cardsTile.appendChild(el('span', 'cards-go', icon('next')));
           cardsTile.addEventListener('click', () => show('cards', { focus: true }));
           top.appendChild(cardsTile);
         } else top.appendChild(tileFor(key));
@@ -823,11 +829,11 @@ export class Hud {
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
       const body = el('div', 'start');
       body.innerHTML = `
-        <button class="ghost back-home" id="opt-home" title="Choose another game">← Games</button>
+        <button class="ghost back-home" id="opt-home" title="Choose another game">${icon('back')}Games</button>
         <div class="start-logo">${brand(this.game)}</div>
         <p class="tagline">${esc(GAMES[this.game].tagline)}</p>
         <p class="note warn" id="opt-notice"></p>
-        <div class="seg mode" id="opt-mode"><button data-v="solo">🤖 Vs computer</button><button data-v="online">🌐 Online with friends</button></div>
+        <div class="seg mode" id="opt-mode"><button data-v="solo">${icon('bot')}Vs computer</button><button data-v="online">${icon('globe')}Online with friends</button></div>
         <label>Your name <input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></label>
         <div class="opt-row" id="opt-deck-row"><span>Cards</span><div class="seg" id="opt-deck">${Object.entries(DECK_STYLES).map(([k, d]) => `<button data-v="${k}" class="${k === deckStyle() ? 'on' : ''}">${d.name}</button>`).join('')}</div></div>
         <div class="start-solo">
