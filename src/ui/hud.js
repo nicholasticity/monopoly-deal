@@ -12,11 +12,39 @@ import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { sound } from './sound.js';
+import { icon } from './icons.js';
+import { morph } from './motion.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Phones and other tall screens; must match the portrait rules in style.css.
 const PORTRAIT = matchMedia('(max-aspect-ratio: 1/1), (max-width: 640px)');
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+const PHONE = matchMedia('(max-width: 640px)');
+
+// A closing dialog or menu fades out instead of vanishing. It moves to a layer of its own
+// first, out of the way of taps and of the code that looks for an open dialog, so the next
+// one can open at once (the two cross-fade), and goes once the fade is over.
+function fadeOut(...nodes) {
+  let layer = document.getElementById('leave-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'leave-layer';
+    document.body.appendChild(layer);
+  }
+  for (const n of nodes) {
+    if (!n?.isConnected) continue;
+    if (REDUCED_MOTION.matches || n.classList.contains('hidden') || !n.matches('.modal-backdrop, .popup')) {
+      n.remove();
+      continue;
+    }
+    n.inert = true;
+    n.classList.add('leaving');
+    layer.appendChild(n);
+    setTimeout(() => n.remove(), 240);
+  }
+}
+const clearLayer = (layer) => fadeOut(...layer.children);
 // Each game's name in the top bar, the start screen and the game list. The picker's
 // card fan or mini icon is the logo; nothing else sits beside the name.
 const BRANDS = {
@@ -133,7 +161,8 @@ export class Hud {
     this.topbarEl = $('#topbar');
     this.pilesEl = $('#piles');
     this.piles = { deck: $('#pile-deck'), discard: $('#pile-discard') };
-    this.logEl = $('#log');
+    this.logPanel = $('#log');
+    this.logEl = $('#log-list');
     this.statusEl = $('#status');
     this.toastsEl = $('#toasts');
     this.previewEl = $('#preview');
@@ -161,8 +190,17 @@ export class Hud {
     this.onStopGame = () => {};
     this.onGameInfo = () => {};
 
+    // The top bar's icons (line icons, so they look the same on every phone).
+    for (const [id, name] of [['chat', 'chat'], ['voice', 'mic'], ['music', 'music'], ['sound', 'sound'], ['log', 'log'], ['rules', 'help'], ['stop', 'stop'], ['new', 'restart']]) {
+      $(`#btn-${id} .ico`).innerHTML = icon(name);
+    }
     $('#btn-end').addEventListener('click', () => this.onEndTurn());
     this.newBtn.addEventListener('click', () => this.onNewGame());
+    // Phones: the top bar keeps Chat, Voice, Music and New game / Leave as big buttons; the
+    // rest wait under More.
+    this.moreBtn = $('#btn-more');
+    this.moreBtn.querySelector('.ico').innerHTML = icon('more');
+    this.moreBtn.addEventListener('click', () => this.showMore());
     this.stopBtn.addEventListener('click', () => this.onStopGame());
     $('#btn-rules').addEventListener('click', () => this.showRules());
     this.infoEl.addEventListener('click', () => this.onGameInfo());
@@ -177,7 +215,9 @@ export class Hud {
     this.soundBtn = $('#btn-sound');
     this.soundBtn.addEventListener('click', () => this.setMuted(!sound.muted));
     this.setMuted(sound.muted);
-    $('#btn-log').addEventListener('click', () => this.logEl.classList.toggle('open'));
+    $('#btn-log').addEventListener('click', () => this.setLog(!this.logPanel.classList.contains('open')));
+    $('#log-close').innerHTML = icon('close');
+    $('#log-close').addEventListener('click', () => this.setLog(false));
     this.chatBtn.addEventListener('click', () => this.setChatDock(!this.chatDock.classList.contains('open')));
     document.addEventListener('keydown', (e) => {
       // Typing in the chat or a name field isn't a shortcut, and in Wordle letters and
@@ -237,7 +277,7 @@ export class Hud {
   setOnline(on) {
     this.online = on;
     this.newBtn.title = on ? 'Leave room' : 'New game';
-    this.newBtn.querySelector('.ico').textContent = on ? '🚪' : '🔄';
+    this.newBtn.querySelector('.ico').innerHTML = icon(on ? 'leave' : 'restart');
     this.newBtn.querySelector('.txt').textContent = this.newBtn.title;
     this.chatBtn.classList.toggle('hidden', !on);
     this.voiceBtn.classList.toggle('hidden', !on);
@@ -256,7 +296,7 @@ export class Hud {
   // Sound on/off; the choice is remembered for the next visit.
   setMuted(muted) {
     sound.setMuted(muted);
-    this.soundBtn.querySelector('.ico').textContent = muted ? '🔇' : '🔊';
+    this.soundBtn.querySelector('.ico').innerHTML = icon(muted ? 'soundOff' : 'sound');
     this.soundBtn.querySelector('.txt').textContent = muted ? 'Muted' : 'Sound';
     this.soundBtn.title = muted ? 'Sound off' : 'Sound on';
   }
@@ -267,8 +307,43 @@ export class Hud {
     b.classList.toggle('on', state === 'on');
     b.classList.toggle('mic-off', state === 'muted');
     b.classList.toggle('talking', talking);
+    b.querySelector('.ico').innerHTML = icon(state === 'muted' ? 'micOff' : 'mic');
     b.querySelector('.txt').textContent = state === 'off' ? 'Voice' : state === 'muted' ? 'Mic off' : 'Mic on';
     b.title = state === 'off' ? 'Join voice chat' : state === 'muted' ? 'Voice chat · your mic is off (M)' : 'Voice chat · your mic is on (M)';
+  }
+
+  setLog(open) {
+    this.logPanel.classList.toggle('open', open);
+    $('#btn-log').classList.toggle('on', open);
+  }
+
+  // The More menu on phones: the top-bar buttons that the phone layout tucks away.
+  showMore() {
+    const btns = ['#btn-sound', '#btn-log', '#btn-rules', '#btn-stop'].map($).filter((b) => !b.classList.contains('hidden'));
+    const r = this.moreBtn.getBoundingClientRect();
+    clearLayer(this.popupLayer);
+    const backdrop = el('div', 'popup-backdrop');
+    const box = el('div', 'popup more-menu');
+    const prevCancel = this.cancelTop;
+    const done = () => {
+      clearLayer(this.popupLayer);
+      this.moreBtn.classList.remove('on');
+      this.cancelTop = prevCancel;
+    };
+    for (const b of btns) {
+      const item = el('button', 'popup-item', `${b.querySelector('.ico').innerHTML}<span class="label">${esc(b.querySelector('.txt').textContent)}</span>`);
+      item.addEventListener('click', () => {
+        done();
+        b.click();
+      });
+      box.appendChild(item);
+    }
+    backdrop.addEventListener('pointerdown', done);
+    this.popupLayer.append(backdrop, box);
+    box.style.top = `${r.bottom + 8}px`;
+    box.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    this.moreBtn.classList.add('on');
+    this.cancelTop = done;
   }
 
   setChatDock(open) {
@@ -332,7 +407,7 @@ export class Hud {
       layer.appendChild(box);
       document.body.appendChild(layer);
       const done = (v) => {
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve(v);
       };
@@ -363,7 +438,7 @@ export class Hud {
       document.body.appendChild(layer);
       const done = () => {
         if (off.querySelector('input').checked) localStorage.setItem(GUIDE_OFF, '1');
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve();
       };
@@ -475,20 +550,20 @@ export class Hud {
   }
 
   closeAll() {
-    this.popupLayer.innerHTML = '';
-    this.modalLayer.innerHTML = '';
+    clearLayer(this.popupLayer);
+    clearLayer(this.modalLayer);
     this.cancelTop = null;
   }
 
   // A popup above (x, y), or below it with { below: true }.
   menu(x, y, title, options, { below = false } = {}) {
     return new Promise((resolve) => {
-      this.popupLayer.innerHTML = '';
+      clearLayer(this.popupLayer);
       const backdrop = el('div', 'popup-backdrop');
       const box = el('div', 'popup');
       box.appendChild(el('div', 'popup-title', title));
       const done = (v) => {
-        this.popupLayer.innerHTML = '';
+        clearLayer(this.popupLayer);
         this.cancelTop = null;
         resolve(v);
       };
@@ -516,7 +591,7 @@ export class Hud {
 
   // dock: a panel above the hand that leaves the table in view and usable.
   modal({ title, body, cancelable = true, wide = false, dock = false }) {
-    this.modalLayer.innerHTML = '';
+    clearLayer(this.modalLayer);
     const backdrop = el('div', `modal-backdrop${dock ? ' dock' : ''}`);
     const box = el('div', `modal${wide ? ' wide' : ''}${dock ? ' dock' : ''}`);
     box.appendChild(el('h2', null, title));
@@ -524,7 +599,7 @@ export class Hud {
     backdrop.appendChild(box);
     this.modalLayer.appendChild(backdrop);
     const close = () => {
-      this.modalLayer.innerHTML = '';
+      clearLayer(this.modalLayer);
       this.cancelTop = null;
     };
     // A button that hides the dialog for a look at the table (hand, bank, sets)
@@ -708,7 +783,7 @@ export class Hud {
       const top = el('div', 'home-level');
       const cardsView = el('div', 'home-level');
       top.appendChild(el('p', 'tagline', 'Pick a game. Each one plays against the computer or online with friends.'));
-      const back = el('button', 'ghost back-home', '← Games');
+      const back = el('button', 'ghost back-home', `${icon('back')}Games`);
       back.type = 'button';
       back.title = 'Back to all games';
       cardsView.append(back, el('p', 'tagline', 'Pick a card game.'));
@@ -751,7 +826,7 @@ export class Hud {
           const names = cardKeys.map((k) => GAMES[k].name);
           cardsTile.appendChild(el('span', 'tile-text', `${names.slice(0, -1).join(', ')} and ${names.at(-1)}.`));
           cardsTile.appendChild(el('span', 'tile-meta muted', `${names.length} card games`));
-          cardsTile.appendChild(el('span', 'cards-go', '<i aria-hidden="true"></i>'));
+          cardsTile.appendChild(el('span', 'cards-go', icon('next')));
           cardsTile.addEventListener('click', () => show('cards', { focus: true }));
           top.appendChild(cardsTile);
         } else top.appendChild(tileFor(key));
@@ -761,10 +836,20 @@ export class Hud {
       let heading = null;
       let boxEl = null;
       let pushed = false;
+      // Where the game list was scrolled to when you opened Cards, to come back to.
+      let topScroll = 0;
       const show = (next, { fromPop = false, focus = false } = {}) => {
         const cardsOn = next === 'cards';
-        top.hidden = cardsOn;
-        cardsView.hidden = !cardsOn;
+        // Into the card games the list slides in from the right; back out, from the left.
+        if (top.hidden !== cardsOn || cardsView.hidden !== !cardsOn) {
+          morph(boxEl, () => {
+            if (cardsOn && boxEl) topScroll = boxEl.scrollTop;
+            top.hidden = cardsOn;
+            cardsView.hidden = !cardsOn;
+            if (heading) heading.textContent = cardsOn ? 'Cards' : 'What shall we play?';
+            if (boxEl) boxEl.scrollTop = cardsOn ? 0 : topScroll;
+          }, cardsOn ? cardsView : top, cardsOn ? 1 : -1);
+        }
         if (cardsOn) top.setAttribute('inert', '');
         else top.removeAttribute('inert');
         if (cardsOn) cardsView.removeAttribute('inert');
@@ -782,8 +867,7 @@ export class Hud {
             history.back();
           } else pushed = false;
         }
-        if (boxEl) boxEl.scrollTop = 0;
-        if (focus) (cardsOn ? back : cardsTile)?.focus();
+        if (focus) (cardsOn ? back : cardsTile)?.focus({ preventScroll: true });
       };
       const onPop = () => show(history.state?.mdHome === 'cards' ? 'cards' : 'top', { fromPop: true, focus: true });
       window.addEventListener('popstate', onPop);
@@ -823,11 +907,11 @@ export class Hud {
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
       const body = el('div', 'start');
       body.innerHTML = `
-        <button class="ghost back-home" id="opt-home" title="Choose another game">← Games</button>
+        <button class="ghost back-home" id="opt-home" title="Choose another game">${icon('back')}Games</button>
         <div class="start-logo">${brand(this.game)}</div>
         <p class="tagline">${esc(GAMES[this.game].tagline)}</p>
         <p class="note warn" id="opt-notice"></p>
-        <div class="seg mode" id="opt-mode"><button data-v="solo">🤖 Vs computer</button><button data-v="online">🌐 Online with friends</button></div>
+        <div class="seg mode" id="opt-mode"><button data-v="solo">${icon('bot')}Vs computer</button><button data-v="online">${icon('globe')}Online with friends</button></div>
         <label>Your name <input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></label>
         <div class="opt-row" id="opt-deck-row"><span>Cards</span><div class="seg" id="opt-deck">${Object.entries(DECK_STYLES).map(([k, d]) => `<button data-v="${k}" class="${k === deckStyle() ? 'on' : ''}">${d.name}</button>`).join('')}</div></div>
         <div class="start-solo">
@@ -896,12 +980,15 @@ export class Hud {
       $b('#opt-notice').textContent = defaults.notice ?? '';
       const online = defaults.mode !== 'solo';
       $b(`#opt-mode [data-v="${online ? 'online' : 'solo'}"]`).classList.add('on');
-      const showMode = () => {
-        body.classList.toggle('online', mode() === 'online');
+      // Vs computer / Online: the dialog eases to its new height and the new options fade in.
+      const showMode = (animate = true) => {
+        const on = mode() === 'online';
+        if (body.classList.contains('online') === on) return;
+        morph(animate ? body.closest('.modal') : null, () => body.classList.toggle('online', on), $b(on ? '.start-online' : '.start-solo'), on ? 1 : -1);
         errorEl.textContent = '';
       };
-      $b('#opt-mode').addEventListener('change', showMode);
-      showMode();
+      $b('#opt-mode').addEventListener('change', () => showMode());
+      showMode(false);
       // With a code from an invite link, joining is the obvious next step.
       if (online && codeInput.value) {
         $b('#opt-join').classList.add('primary');
@@ -979,21 +1066,28 @@ export class Hud {
   // Resolves when it's closed.
   overlay({ title, body, button = 'Got it', wide = false }) {
     return new Promise((resolve) => {
-      const ok = el('button', 'primary', button);
-      body.appendChild(ok);
+      // button: null leaves the X as the only way out (the rules).
+      const ok = button ? el('button', 'primary', button) : null;
+      if (ok) body.appendChild(ok);
       const prevCancel = this.cancelTop;
       const layer = el('div', 'modal-backdrop top');
       const box = el('div', `modal${wide ? ' wide' : ''}`);
-      box.appendChild(el('h2', null, title));
+      // The title stays in view as you scroll, with an X to close.
+      const head = box.appendChild(el('div', 'modal-head'));
+      head.appendChild(el('h2', null, title));
+      const x = head.appendChild(el('button', 'icon-x', icon('close')));
+      x.title = 'Close';
+      x.setAttribute('aria-label', 'Close');
       box.appendChild(body);
       layer.appendChild(box);
       document.body.appendChild(layer);
+      x.addEventListener('click', () => close());
       const close = () => {
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve();
       };
-      ok.addEventListener('click', close);
+      ok?.addEventListener('click', close);
       layer.addEventListener('pointerdown', (e) => e.target === layer && close());
       this.cancelTop = close;
     });
@@ -1009,7 +1103,7 @@ export class Hud {
       body.appendChild(el('p', null, '<b>The fantasy deck</b>'));
       body.appendChild(fantasyGuide());
     }
-    this.overlay({ title: 'How to play', body, wide: true });
+    this.overlay({ title: 'How to play', body, wide: true, button: null });
   }
 }
 

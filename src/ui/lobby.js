@@ -5,6 +5,8 @@ import { SCORING } from '../judgement/rules.js';
 import { LEVELS } from '../sudoku/rules.js';
 import { ROUND_COUNTS } from '../leastcount/rules.js';
 import { STACKS, BLINDS, blindsKey } from '../poker/rules.js';
+import { icon, iconLabel } from './icons.js';
+import { morph } from './motion.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -54,13 +56,16 @@ export class Lobby {
     const head = el('div', 'lobby-head');
     const title = el('div', 'lobby-title');
     title.append(el('span', 'muted', 'Room'), (this.codeEl = el('span', 'room-code')), (this.gameEl = el('span', 'room-game muted')));
-    const leave = el('button', 'ghost', 'Leave room');
+    const leave = el('button', 'ghost');
+    leave.innerHTML = iconLabel('leave', 'Leave room');
     leave.addEventListener('click', () => this.actions.leave());
-    const rules = el('button', 'ghost', 'How to play');
+    const rules = el('button', 'ghost');
+    rules.innerHTML = iconLabel('help', 'How to play');
     rules.addEventListener('click', () => this.actions.rules());
     this.voiceBtn = el('button', 'ghost voice-btn');
     this.voiceBtn.addEventListener('click', () => this.actions.voice(this.voiceBtn));
-    this.musicBtn = el('button', 'ghost music-btn', '🎵 Music');
+    this.musicBtn = el('button', 'ghost music-btn');
+    this.musicBtn.innerHTML = iconLabel('music', 'Music');
     this.musicBtn.title = 'Play YouTube songs for the room';
     this.musicBtn.addEventListener('click', () => this.actions.music());
     const headBtns = el('div', 'lobby-head-btns');
@@ -71,11 +76,12 @@ export class Lobby {
     this.linkInput = el('input');
     this.linkInput.readOnly = true;
     this.linkInput.addEventListener('focus', () => this.linkInput.select());
-    const copy = el('button', 'primary', 'Copy invite link');
+    const copy = el('button', 'primary');
+    copy.innerHTML = iconLabel('link', 'Copy invite link');
     copy.addEventListener('click', async () => {
       const ok = await copyText(this.linkInput.value, this.linkInput);
-      copy.textContent = ok ? 'Copied!' : 'Press Ctrl+C';
-      setTimeout(() => (copy.textContent = 'Copy invite link'), 1600);
+      copy.querySelector('.lbl').textContent = ok ? 'Copied!' : 'Press Ctrl+C';
+      setTimeout(() => (copy.querySelector('.lbl').textContent = 'Copy invite link'), 1600);
     });
     invite.append(this.linkInput, copy);
     this.localNote = el('p', 'note warn', 'This link points at localhost, so it only works on this computer. To play with friends, open the game through your network address, a tunnel or a hosted server (see the README).');
@@ -84,7 +90,8 @@ export class Lobby {
     const left = el('div', 'lobby-left');
     this.countEl = el('div', 'section-title');
     this.listEl = el('div', 'seats');
-    this.addBotBtn = el('button', 'ghost add-bot', '+ Add a bot');
+    this.addBotBtn = el('button', 'ghost add-bot');
+    this.addBotBtn.innerHTML = iconLabel('plus', 'Add a bot');
     this.addBotBtn.addEventListener('click', () => this.actions.addBot());
     const gameRow = el('div', 'opt-row');
     // Cards is its own step, same as the picker: the top row, or Back and the card games.
@@ -99,7 +106,8 @@ export class Lobby {
       this.showLevel('cards');
       backBtn.focus();
     });
-    const backBtn = el('button', null, '← Games');
+    const backBtn = el('button', 'seg-back');
+    backBtn.innerHTML = iconLabel('back', 'Games');
     backBtn.type = 'button';
     backBtn.title = 'Back to all games';
     backBtn.addEventListener('click', () => {
@@ -233,8 +241,12 @@ export class Lobby {
   showLevel(level) {
     this.switchLevel = level === 'cards' ? 'cards' : 'top';
     const cards = this.switchLevel === 'cards';
-    this.gameTop.hidden = cards;
-    this.gameCards.hidden = !cards;
+    if (this.gameTop.hidden !== cards || this.gameCards.hidden !== !cards) {
+      morph(this.gameSeg.closest('.modal'), () => {
+        this.gameTop.hidden = cards;
+        this.gameCards.hidden = !cards;
+      }, cards ? this.gameCards : this.gameTop, cards ? 1 : -1);
+    }
     if (cards) this.gameTop.setAttribute('inert', '');
     else this.gameTop.removeAttribute('inert');
     if (cards) this.gameCards.removeAttribute('inert');
@@ -359,7 +371,7 @@ export class Lobby {
 
   // The voice chat button, and who in the list is talking right now.
   setVoice(state, talking) {
-    this.voiceBtn.textContent = state === 'off' ? '🎙️ Join voice' : state === 'muted' ? '🎙️ Mic off' : '🎙️ Mic on';
+    this.voiceBtn.innerHTML = iconLabel(state === 'muted' ? 'micOff' : 'mic', state === 'off' ? 'Join voice' : state === 'muted' ? 'Mic off' : 'Mic on');
     this.voiceBtn.classList.toggle('on', state === 'on');
     this.voiceBtn.classList.toggle('mic-off', state === 'muted');
     for (const [id, row] of this.rows) row.classList.toggle('talking', talking.has(id));
