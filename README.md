@@ -389,7 +389,10 @@ Draw a secret word while everyone else races to guess it, then pass the pen on.
   line and 🗑 to clear. The white pen rubs out. No letters or numbers!
 - Everyone else types guesses, as many as they like. Wrong guesses show for everyone; one
   letter off and you alone see that it's close. The blanks above the canvas count the
-  letters, and a few letters show up as the time runs down.
+  letters, and a few letters show up as the time runs down. On a phone, while the keyboard
+  is up, the player bars and the status line make way, so the word, the clock, the whole
+  drawing, the last few guesses and your box all fit above it (beside each other when the
+  phone is on its side). Tapping Guess keeps the keyboard up for your next try.
 - **Points:** a right guess scores up to 250, more the sooner it comes. The drawer scores
   40 for each player who gets it, and 30 more if everyone does.
 - The turn ends when everyone has it or the time's up, and then the word shows. Everyone
