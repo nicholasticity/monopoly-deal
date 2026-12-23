@@ -2,10 +2,8 @@
 // the queue and where the song is (play, pause, skip, add, remove: anyone in the room
 // may); each browser plays it in YouTube's own player and keeps to the room's place.
 // Its controls are a card you can drag about, opened with the 🎵 buttons and put away
-// with ▼ (the music plays on; nothing stays on screen). While there's a song, a talk
-// button floats by the hand: hold it and the music goes down for everyone, so you can
-// be heard; let go and it comes back. Only the sound is wanted, so the
-// player itself is always out of sight. Volume, mute and "music off" are this browser's
+// with ▼ (the music plays on; nothing stays on screen). Only the sound is wanted, so
+// the player itself is always out of sight. Volume, mute and "music off" are this browser's
 // own.
 import { videoId, playlistId } from './youtube.js';
 
@@ -15,11 +13,6 @@ const TICK_MS = 1500;
 // Tries at starting the song before deciding the browser wants a tap first.
 const AUTOPLAY_TRIES = 3;
 const KEYS = { volume: 'md-music-volume', muted: 'md-music-muted', off: 'md-music-off', pos: 'md-music-pos' };
-// While anyone holds the talk button, the music is at this share of your volume, fading
-// in steps each way.
-const DUCK = 0.15;
-const FADE_STEP = 0.1;
-const FADE_MS = 40;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -58,10 +51,6 @@ export class RoomMusic {
     this.volume = Number(localStorage.getItem(KEYS.volume) ?? 70);
     this.muted = localStorage.getItem(KEYS.muted) === '1';
     this.expanded = false;
-    // Who's holding the talk button ({ id, name }), and whether you are.
-    this.talking = [];
-    this.holding = false;
-    this.level = 1; // the share of your volume playing now (below 1 while ducked)
     this.player = null;
     this.ready = false;
     this.loadedKey = null;
@@ -154,39 +143,6 @@ export class RoomMusic {
     card.append(head, this.tapBtn, this.screenEl, body);
     document.body.appendChild(card);
     this.draggable(head);
-    this.buildTalk();
-  }
-
-  // The talk button: held down (mouse, finger or the space bar), the music is down for
-  // everyone in the room.
-  buildTalk() {
-    const b = (this.talkBtn = el('button', 'music-talk hidden'));
-    b.title = 'Hold to turn the music down for everyone while you talk';
-    const press = (e) => {
-      e.preventDefault();
-      b.setPointerCapture?.(e.pointerId);
-      this.hold(true);
-    };
-    const release = () => this.hold(false);
-    b.addEventListener('pointerdown', press);
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, release);
-    b.addEventListener('contextmenu', (e) => e.preventDefault());
-    b.addEventListener('keydown', (e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), this.hold(true)));
-    b.addEventListener('keyup', (e) => (e.key === ' ' || e.key === 'Enter') && this.hold(false));
-    // Switching away mid-press lets go.
-    this.letGo = () => this.hold(false);
-    window.addEventListener('blur', this.letGo);
-    document.addEventListener('visibilitychange', this.letGo);
-    document.body.appendChild(b);
-  }
-
-  hold(on) {
-    if (on === this.holding || (on && !this.current)) return;
-    this.holding = on;
-    this.send('talk', { on });
-    // Down at once for you; back up when the room says nobody's holding it.
-    if (on) this.fadeTo(DUCK);
-    this.render();
   }
 
   // A playlist (or mix): its songs are read by a player of its own, out of sight, and
@@ -322,19 +278,7 @@ export class RoomMusic {
       }),
     );
     if (!this.state.queue.length) this.queueEl.append(el('li', 'q-empty', 'The queue is empty.'));
-    this.renderTalk();
     this.onChange();
-  }
-
-  renderTalk() {
-    const b = this.talkBtn;
-    if (!b) return;
-    const others = this.talking.filter((t) => t.id !== this.self()).map((t) => t.name);
-    b.classList.toggle('hidden', !this.current);
-    b.classList.toggle('on', this.holding);
-    b.classList.toggle('others', !this.holding && others.length > 0);
-    const text = this.holding ? '🎙️ Talking · music down' : others.length ? `🔉 ${others.join(', ')} talking` : '🎙️ Hold to talk';
-    if (b.textContent !== text) b.textContent = text;
   }
 
   // ---------- the room's music ----------
@@ -342,31 +286,15 @@ export class RoomMusic {
   // From the server: the queue and where the first song is.
   apply(msg) {
     this.state = { queue: msg.queue ?? [], playing: !!msg.playing, pos: Number(msg.pos) || 0, at: Date.now() };
-    this.talking = Array.isArray(msg.talking) ? msg.talking : [];
-    if (!this.current) this.holding = false;
-    this.fadeTo(this.talking.length || this.holding ? DUCK : 1);
     this.render();
     this.sync();
   }
 
   applyVolume() {
     if (!this.ready) return;
-    this.player.setVolume(Math.round(this.volume * this.level));
+    this.player.setVolume(Math.round(this.volume));
     if (this.muted || this.volume === 0) this.player.mute();
     else this.player.unMute();
-  }
-
-  // Eases the music to a share of your volume.
-  fadeTo(level) {
-    this.target = level;
-    if (this.fadeTimer) return;
-    const step = () => {
-      const gap = this.target - this.level;
-      this.level = Math.abs(gap) <= FADE_STEP ? this.target : this.level + Math.sign(gap) * FADE_STEP;
-      this.applyVolume();
-      this.fadeTimer = this.level === this.target ? null : setTimeout(step, FADE_MS);
-    };
-    step();
   }
 
   // Keeps this player to the room's song and place.
@@ -459,10 +387,6 @@ export class RoomMusic {
 
   destroy() {
     clearInterval(this.tick);
-    clearTimeout(this.fadeTimer);
-    window.removeEventListener('blur', this.letGo);
-    document.removeEventListener('visibilitychange', this.letGo);
-    this.talkBtn?.remove();
     if (this.player && this.player !== 'loading') this.player.destroy?.();
     this.player = null;
     this.el.remove();

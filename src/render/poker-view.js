@@ -227,10 +227,6 @@ export class PokerView extends TrickView {
     this.root.classList.remove('bars');
   }
 
-  talkSpot() {
-    return this.geo.portrait ? { top: this.barsBottom() + 8 } : { bottom: this.geo.hand.visible + 16 };
-  }
-
   layout() {
     const game = this.game;
     if (!game) return;
