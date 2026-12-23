@@ -392,6 +392,8 @@ export class PoolView extends TableView {
     this.aim = null;
     this.drag = null;
     this.closeSpin();
+    // The picker goes back to a centre hit for the next shot.
+    this.setSpin({ x: 0, y: 0 });
     this.refresh();
   }
 
