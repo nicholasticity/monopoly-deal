@@ -911,7 +911,11 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
   user-select: text;
   overflow-wrap: anywhere;
 }
-.chat-line { padding: 2px 0; }
+/* Messages sit at the bottom, newest just above the box you type in, like a phone's chat. */
+.chat-list { display: flex; flex-direction: column; }
+.chat-list > :first-child { margin-top: auto; }
+.chat-line { padding: 2px 0; animation: chat-in 0.22s var(--ease); }
+@keyframes chat-in { from { opacity: 0; transform: translateY(6px); } }
 .chat-line b { color: #9fd3ff; margin-right: 2px; }
 .chat-line.mine b { color: var(--gold); }
 .chat-line.system { color: var(--muted); font-style: italic; font-size: 0.82rem; }
