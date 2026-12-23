@@ -40,7 +40,7 @@ test('every word is lower-case letters, listed once, and every doodle fits the c
     }
   }
   assert.ok(WORDS.filter((w) => w.doodle).length >= 40);
-  assert.ok(WORDS.length >= 200);
+  assert.ok(WORDS.length >= 1000);
 });
 
 test('ops from a browser are cleaned, and strokes grow, undo and clear', () => {
