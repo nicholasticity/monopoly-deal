@@ -85,6 +85,8 @@ export class DoodleView extends TableView {
     this.wordEl = div('dd-word hidden', this.panelLayer);
     // The canvas: the drawing so far, with your stroke in progress on top.
     this.paperEl = div('dd-paper hidden', this.panelLayer);
+    this.paperEl.setAttribute('role', 'img');
+    this.paperEl.setAttribute('aria-label', 'Drawing');
     this.canvas = document.createElement('canvas');
     this.live = document.createElement('canvas');
     this.live.className = 'live';
@@ -309,7 +311,9 @@ export class DoodleView extends TableView {
 
     const x0 = pad;
     const W = w - 2 * pad;
-    const cols = Math.max(1, portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k);
+    // Phones: two bars a row, or three once there are more than four opponents, so the
+    // canvas keeps its room.
+    const cols = Math.max(1, portrait ? (k > 4 ? 3 : Math.min(k, 2)) : k > 4 ? Math.ceil(k / 2) : k);
     const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
     const bars = [];
@@ -323,7 +327,9 @@ export class DoodleView extends TableView {
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = oppBottom + gap;
     const wordH = small ? 34 : 42;
-    const toolsH = small ? 40 : 46;
+    // The pens: twelve colours, three sizes, undo and clear, on as many rows as they need.
+    const btn = small ? 28 : 32;
+    const toolsW = small ? 12 * 27 + 5 * 33 : 12 * 31 + 5 * 37;
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
 
@@ -332,32 +338,42 @@ export class DoodleView extends TableView {
     let tools;
     let me;
     const wide = !portrait && w >= 760;
+    const rowsFor = (width) => Math.max(1, Math.ceil(toolsW / Math.max(1, width)));
+    const toolsH = (rows) => rows * btn + (rows - 1) * 5 + 8;
     if (wide) {
       const sideW = clamp(W * 0.28, 220, 320);
       const areaW = W - sideW - gap;
-      const room = bottom - areaTop - wordH - gap - toolsH - gap;
+      const room = bottom - areaTop - wordH - gap - toolsH(rowsFor(areaW)) - gap;
       const pw = Math.max(160, Math.min(areaW, (room * WIDTH) / HEIGHT));
       const ph = (pw * HEIGHT) / WIDTH;
       const total = pw + gap + sideW;
       const px = x0 + (W - total) / 2;
       paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
-      tools = { x: px, y: paper.y + ph + gap, w: pw, h: toolsH };
-      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(160, tools.y + toolsH - areaTop) };
+      tools = { x: px, y: paper.y + ph + gap, w: pw, h: toolsH(rowsFor(pw)) };
+      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(160, tools.y + tools.h - areaTop) };
       me = { x: px, y: meY, w: total, h: head };
     } else {
-      // Under the canvas: the pens or your box, then a few lines of guesses.
-      const feedMin = small ? 84 : 110;
-      const room = bottom - areaTop - wordH - gap - formH - gap - feedMin;
+      // Under the canvas: the status line (on tall screens it sits here, in a band of its
+      // own), then the pens or your box, then a few lines of guesses.
+      const feedMin = small ? 64 : 110;
+      const band = portrait ? Math.max(gap, ins.bottom) : gap;
+      const end = h - pad;
+      const below = Math.max(formH, toolsH(rowsFor(W))) + gap + feedMin;
+      const room = end - areaTop - wordH - gap - band - below;
       const pw = Math.max(160, Math.min(W, (room * WIDTH) / HEIGHT));
       const ph = (pw * HEIGHT) / WIDTH;
       const px = x0 + (W - pw) / 2;
       paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
-      tools = { x: x0, y: paper.y + ph + gap, w: W, h: toolsH };
-      side = { x: x0, y: paper.y + ph + gap, w: W, h: Math.max(feedMin + formH, bottom - (paper.y + ph + gap)) };
+      const sy = paper.y + ph + band;
+      tools = { x: x0, y: sy, w: W, h: toolsH(rowsFor(W)) };
+      side = { x: x0, y: sy, w: W, h: Math.max(feedMin + formH, end - sy) };
       me = { x: x0, y: meY, w: W, h: head };
     }
     const word = { x: paper.x, y: areaTop, w: paper.w, h: wordH };
-    const hand = { x0, x1: x0 + W, top: bottom, h: h - bottom, cw: 0, visible: h - bottom };
+    // The HUD puts the status line just above `hand`: on tall screens, between the canvas
+    // and the guesses.
+    const handTop = wide ? bottom : side.y;
+    const hand = { x0, x1: x0 + W, top: handTop, h: h - handTop, cw: 0, visible: h - handTop };
     const spot = { x: w / 2, y: h / 2, w: 0 };
     this.geo = { portrait, wide, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, dock: h - me.y, deck: spot, discard: spot, formH };
     this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
@@ -436,8 +452,11 @@ export class DoodleView extends TableView {
     const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
-    const how = state.drawer === p.id && live ? '<span class="chip pen">✏️ Drawing</span>'
-      : p.guessed && (live || reveal) ? '<span class="chip got">✓ Got it</span>' : '';
+    // Narrow bars (three to a row on phones) get the marks without their words.
+    const tight = r.w < 150;
+    const doing = state.phase === 'pick' ? 'Picking' : 'Drawing';
+    const how = state.drawer === p.id && live ? `<span class="chip pen" title="${doing}">✏️${tight ? '' : ` ${doing}`}</span>`
+      : p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
@@ -460,7 +479,7 @@ export class DoodleView extends TableView {
       const shown = open ? esc(word.toUpperCase()) : [...word].map((c) => (c === ' ' ? '<i class="gap"></i>' : c === '_' ? '<i></i>' : `<i class="l">${esc(c.toUpperCase())}</i>`)).join('');
       html = `<span class="dd-letters${open ? ' open' : ''}">${shown}</span><span class="dd-count">${letters}</span>`;
     } else if (state.phase === 'pick') {
-      html = '<span class="muted">A new word is on its way…</span>';
+      html = `<span class="muted">${state.drawer === this.seat && this.me?.isHuman ? 'Your turn to draw: pick a word' : 'A new word is on its way…'}</span>`;
     }
     if (html !== this.wordKey) {
       this.wordKey = html;
@@ -541,15 +560,19 @@ export class DoodleView extends TableView {
     const key = feed.map((f) => f.no).join(',');
     if (key === this.feedKey) return;
     this.feedKey = key;
-    const nameOf = (id) => {
+    const mine = (id) => id === this.seat && !!state.players[id]?.isHuman;
+    const nameOf = (id, plain = false) => {
       const p = state.players[id];
-      return p ? `<b style="color: ${colorOf(id)}">${esc(id === this.seat && p.isHuman ? 'You' : p.name)}</b>` : '';
+      if (!p) return '';
+      const name = esc(mine(id) ? 'You' : p.name);
+      return plain ? name : `<b style="color: ${colorOf(id)}">${name}</b>`;
     };
     this.feedEl.innerHTML = feed
       .map((f) => {
         if (f.kind === 'miss') return `<p>${nameOf(f.by)} ${esc(f.text)}</p>`;
         if (f.kind === 'close') return `<p class="close">${esc(f.text)}</p>`;
-        if (f.kind === 'got') return `<p class="got">${esc(f.text)}</p>`;
+        if (f.kind === 'got') return `<p class="got">${nameOf(f.by, true)} guessed it!${f.points ? ` +${f.points}` : ''}</p>`;
+        if (f.kind === 'drawing') return `<p class="info">${mine(f.by) ? 'You’re drawing' : `${nameOf(f.by, true)} is drawing`}</p>`;
         return `<p class="info">${esc(f.text)}</p>`;
       })
       .join('');

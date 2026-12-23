@@ -88,7 +88,7 @@ export class Lobby {
     this.addBotBtn.addEventListener('click', () => this.actions.addBot());
     const gameRow = el('div', 'opt-row');
     // Cards is its own step, same as the picker: the top row, or Back and the card games.
-    // A phone uses the dropdown, which swaps its options for that step.
+    // A phone uses the dropdown instead, with the card games grouped under Cards.
     this.gameSeg = el('div', 'game-switch');
     this.gameTop = el('div', 'seg games');
     this.gameCards = el('div', 'seg games');
@@ -120,10 +120,7 @@ export class Lobby {
     this.gameSelect = el('select', 'game-select');
     this.gameSelect.setAttribute('aria-label', 'Game');
     this.gameSelect.addEventListener('change', () => {
-      const v = this.gameSelect.value;
-      if (v === '__cards') { this.showLevel('cards'); return; }
-      if (v === '__back' || v === '__hold') { if (v === '__back') this.showLevel('top'); return; }
-      if (this.isHost && this.room?.status === 'lobby') this.actions.game(v);
+      if (this.isHost && this.room?.status === 'lobby') this.actions.game(this.gameSelect.value);
       else this.fillSelect();
     });
     this.showLevel('top');
@@ -232,7 +229,7 @@ export class Lobby {
     return this.root.isConnected;
   }
 
-  // Top row, or Back and the card games. The phone dropdown swaps to the same step.
+  // Top row, or Back and the card games.
   showLevel(level) {
     this.switchLevel = level === 'cards' ? 'cards' : 'top';
     const cards = this.switchLevel === 'cards';
@@ -246,31 +243,31 @@ export class Lobby {
     this.fillSelect();
   }
 
-  // The phone dropdown. A <select> only reports a change when a different option is
-  // picked, so the option that opens a step (Cards, ← Games) is never the selected one:
-  // when the room's game isn't listed at this step, a greyed-out option with its name
-  // stands selected instead. (A hidden option would do, but iPhones still list those.)
+  // The phone dropdown: every game in one list, the card games grouped under Cards. (A
+  // two-step list, Cards first and then the card games, needs the list opened twice and
+  // a <select> only reports picking a different option, so it doesn't suit phones.)
   fillSelect() {
     const sel = this.gameSelect;
     if (!sel) return;
-    const game = this.room?.game;
     const { top, cards } = pickerLevels();
-    const option = (value, label, disabled = false) => {
-      const o = el('option', null, label);
-      o.value = value;
-      o.disabled = disabled;
-      sel.appendChild(o);
+    const option = (key, parent) => {
+      const o = el('option', null, GAMES[key].name);
+      o.value = key;
+      parent.appendChild(o);
     };
     sel.replaceChildren();
-    const listed = this.switchLevel === 'cards' ? cards : top.filter((k) => k !== 'cards');
-    if (game && GAMES[game] && !listed.includes(game)) option('__hold', GAMES[game].name, true);
-    if (this.switchLevel === 'cards') {
-      option('__back', '← Games');
-      for (const key of cards) option(key, GAMES[key].name);
-    } else {
-      for (const key of top) option(key === 'cards' ? '__cards' : key, key === 'cards' ? 'Cards ›' : GAMES[key].name);
+    for (const key of top) {
+      if (key !== 'cards') {
+        option(key, sel);
+        continue;
+      }
+      const group = el('optgroup');
+      group.label = 'Cards';
+      for (const c of cards) option(c, group);
+      sel.appendChild(group);
     }
-    sel.value = listed.includes(game) ? game : '__hold';
+    const game = this.room?.game;
+    if (game && GAMES[game]) sel.value = game;
   }
 
   update(room, you) {

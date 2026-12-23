@@ -55,7 +55,7 @@ export class DoodleGame {
       // The drawing: { strokes, open, points }, and the drawer's last batch number.
       ink: R.emptyInk(),
       inkSeq: 0,
-      // Guesses and news, newest last: { no, by, text, kind: 'miss' | 'close' | 'got' | 'info', to }.
+      // Guesses and news, newest last: { no, by, text, kind: 'miss' | 'close' | 'got' | 'drawing' | 'info', to, points }.
       // A 'close' line is only for its guesser (`to`).
       feed: [],
       // Who got it this turn, in order.
@@ -200,7 +200,7 @@ export class DoodleGame {
       }
     }
     this.log(`Turn ${t} of ${state.turns}: ${drawer.name} ${verb(drawer, 'is', 'are')} drawing.`, 'turn');
-    this.note({ kind: 'info', text: `${drawer.name} ${verb(drawer, 'is', 'are')} drawing` });
+    this.note({ kind: 'drawing', by: drawer.id, text: `${drawer.name} ${verb(drawer, 'is', 'are')} drawing` });
     this.emit('state');
     this.emit('turn', { player: drawer, what: 'draw' });
     for (const p of guessers) this.emit('turn', { player: p, what: 'guess' });
@@ -254,7 +254,7 @@ export class DoodleGame {
         p.gained = R.guessPoints(left, state.got.length);
         p.score += p.gained;
         state.got.push(p);
-        this.note({ kind: 'got', by: p.id, text: `${p.name} guessed it! +${p.gained}` });
+        this.note({ kind: 'got', by: p.id, points: p.gained, text: `${p.name} guessed it! +${p.gained}` });
         // Everyone's got it: the turn ends now.
         if (state.players.every((x) => x === drawer || x.guessed)) this.endTurn?.();
         else this.emit('state');

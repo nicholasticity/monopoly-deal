@@ -336,6 +336,7 @@ function goOnline({ name, mode, code }) {
 }
 
 // home: pick the game first (on arrival, or from the start screen's "← Games").
+// home 'back': from the start screen, so the picker opens where that game is listed.
 async function startFlow(notice = null, home = false) {
   stopSolo();
   if (online) {
@@ -348,9 +349,9 @@ async function startFlow(notice = null, home = false) {
   hud.setGameInfo('');
   hud.clearToasts();
   for (const v of Object.values(views)) v.detach();
-  if (home) useGame(await hud.showHome(kind));
+  if (home) useGame(await hud.showHome(kind, { back: home === 'back' }));
   const opts = await hud.showStart({ ...settings, notice });
-  if (opts.mode === 'home') return startFlow(null, true);
+  if (opts.mode === 'home') return startFlow(null, 'back');
   // Pool's 1 vs 1 or 2 vs 2 is its own setting, not the other games' number of opponents.
   const own = kind === 'pool' ? { opponents: settings.opponents, poolOpponents: opts.opponents } : kind === 'literature' ? { opponents: settings.opponents, literatureOpponents: opts.opponents } : {};
   settings = { ...settings, ...opts, ...own, mode: opts.mode === 'solo' ? 'solo' : 'online' };
