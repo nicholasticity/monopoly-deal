@@ -6,6 +6,7 @@ import { LEVELS } from '../sudoku/rules.js';
 import { ROUND_COUNTS } from '../leastcount/rules.js';
 import { STACKS, BLINDS, blindsKey } from '../poker/rules.js';
 import { icon, iconLabel } from './icons.js';
+import { morph } from './motion.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -240,8 +241,12 @@ export class Lobby {
   showLevel(level) {
     this.switchLevel = level === 'cards' ? 'cards' : 'top';
     const cards = this.switchLevel === 'cards';
-    this.gameTop.hidden = cards;
-    this.gameCards.hidden = !cards;
+    if (this.gameTop.hidden !== cards || this.gameCards.hidden !== !cards) {
+      morph(this.gameSeg.closest('.modal'), () => {
+        this.gameTop.hidden = cards;
+        this.gameCards.hidden = !cards;
+      }, cards ? this.gameCards : this.gameTop, cards ? 1 : -1);
+    }
     if (cards) this.gameTop.setAttribute('inert', '');
     else this.gameTop.removeAttribute('inert');
     if (cards) this.gameCards.removeAttribute('inert');

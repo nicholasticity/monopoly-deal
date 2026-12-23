@@ -13,6 +13,7 @@ import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { sound } from './sound.js';
 import { icon } from './icons.js';
+import { morph } from './motion.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -837,8 +838,15 @@ export class Hud {
       let pushed = false;
       const show = (next, { fromPop = false, focus = false } = {}) => {
         const cardsOn = next === 'cards';
-        top.hidden = cardsOn;
-        cardsView.hidden = !cardsOn;
+        // Into the card games the list slides in from the right; back out, from the left.
+        if (top.hidden !== cardsOn || cardsView.hidden !== !cardsOn) {
+          morph(boxEl, () => {
+            top.hidden = cardsOn;
+            cardsView.hidden = !cardsOn;
+            if (heading) heading.textContent = cardsOn ? 'Cards' : 'What shall we play?';
+            if (boxEl) boxEl.scrollTop = 0;
+          }, cardsOn ? cardsView : top, cardsOn ? 1 : -1);
+        }
         if (cardsOn) top.setAttribute('inert', '');
         else top.removeAttribute('inert');
         if (cardsOn) cardsView.removeAttribute('inert');
@@ -970,12 +978,15 @@ export class Hud {
       $b('#opt-notice').textContent = defaults.notice ?? '';
       const online = defaults.mode !== 'solo';
       $b(`#opt-mode [data-v="${online ? 'online' : 'solo'}"]`).classList.add('on');
-      const showMode = () => {
-        body.classList.toggle('online', mode() === 'online');
+      // Vs computer / Online: the dialog eases to its new height and the new options fade in.
+      const showMode = (animate = true) => {
+        const on = mode() === 'online';
+        if (body.classList.contains('online') === on) return;
+        morph(animate ? body.closest('.modal') : null, () => body.classList.toggle('online', on), $b(on ? '.start-online' : '.start-solo'), on ? 1 : -1);
         errorEl.textContent = '';
       };
-      $b('#opt-mode').addEventListener('change', showMode);
-      showMode();
+      $b('#opt-mode').addEventListener('change', () => showMode());
+      showMode(false);
       // With a code from an invite link, joining is the obvious next step.
       if (online && codeInput.value) {
         $b('#opt-join').classList.add('primary');
