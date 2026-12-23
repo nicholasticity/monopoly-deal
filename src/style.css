@@ -19,6 +19,8 @@
   --edge: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --lift: 0 10px 30px rgba(0, 0, 0, 0.38);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A little overshoot, for things that pop in. */
+  --spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: var(--text);
 }
@@ -426,8 +428,9 @@ kbd {
   top: 62px; left: 12px;
   width: 340px;
   max-height: 46vh;
-  overflow-y: auto;
-  padding: 10px 12px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
   border-radius: 18px;
   background: var(--glass-strong);
   border: 1px solid var(--stroke-strong);
@@ -435,10 +438,40 @@ kbd {
   backdrop-filter: blur(16px);
   font-size: 0.82rem;
   line-height: 1.4;
-  display: none;
+  display: flex;
   box-shadow: var(--lift);
 }
-#log.open { display: block; }
+#log-list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 10px; }
+/* A panel's title row, with an X to close it. */
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 14px; border-bottom: 1px solid var(--stroke); font-size: 0.9rem; }
+.icon-x {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fill);
+  color: #dfe5e0;
+}
+.icon-x:hover { background: var(--fill-hover); color: #fff; }
+.icon-x svg.i { width: 18px; height: 18px; }
+/* The log and the chat glide open and closed. */
+#log, #chat-dock {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px) scale(0.98);
+  transform-origin: top center;
+  transition: opacity 0.2s var(--ease), transform 0.24s var(--ease), visibility 0s linear 0.24s;
+}
+#log.open, #chat-dock.open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.2s var(--ease), transform 0.3s var(--spring), visibility 0s;
+}
 .log-line { padding: 2px 0; color: #d9ded9; }
 .log-line.turn { color: var(--gold); font-weight: 700; margin-top: 6px; border-top: 1px solid var(--panel-border); padding-top: 6px; }
 .log-line.action { color: #9fd3ff; }
@@ -542,9 +575,16 @@ kbd {
   backdrop-filter: blur(16px);
   border: 1px solid var(--stroke-strong);
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
-  animation: pop 0.16s var(--ease);
+  animation: pop 0.24s var(--spring);
 }
-@keyframes pop { from { opacity: 0; transform: scale(0.95) translateY(6px); } }
+@keyframes pop { from { opacity: 0; transform: scale(0.94) translateY(10px); } }
+/* Closing: dialogs and menus fade out (hud.js moves them to this layer for it). */
+#leave-layer { position: fixed; inset: 0; z-index: 21; pointer-events: none; }
+#leave-layer > * { pointer-events: none !important; }
+.modal-backdrop.leaving { animation: fade-out 0.2s ease-in forwards; }
+.modal-backdrop.leaving > .modal, .popup.leaving { animation: pop-out 0.18s ease-in forwards; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.97) translateY(6px); } }
 .popup-title { font-weight: 800; padding: 6px 10px 8px; color: var(--gold); border-bottom: 1px solid var(--stroke); margin-bottom: 4px; }
 .popup-item, .choice {
   display: flex;
@@ -574,7 +614,7 @@ kbd {
   background: rgba(4, 8, 6, 0.5);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
-  animation: fade 0.18s ease-out;
+  animation: fade 0.22s ease-out;
 }
 .modal-backdrop.top { z-index: 20; }
 @keyframes fade { from { opacity: 0; } }
@@ -587,7 +627,7 @@ kbd {
   background: linear-gradient(180deg, rgba(30, 39, 34, 0.97), rgba(17, 23, 20, 0.97));
   border: 1px solid var(--stroke-strong);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 28px 70px rgba(0, 0, 0, 0.6);
-  animation: pop 0.2s var(--ease);
+  animation: pop 0.32s var(--spring);
 }
 /* Thin, dark scrollbars on the scrolling panels, so a desktop's grey bar doesn't cut the rounded corner. */
 .modal, .popup, .chat-list, #log, .music-queue { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
@@ -597,6 +637,21 @@ kbd {
 .modal.wide { width: min(980px, 94vw); }
 .modal h2 { margin: 0 0 8px; color: var(--gold); font-size: 1.3rem; font-weight: 750; letter-spacing: -0.01em; }
 .modal h2:empty { display: none; }
+/* Rules and score sheets: the title row stays at the top while you scroll, with an X to close. */
+.modal-head {
+  position: sticky;
+  top: -22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -22px -22px 10px;
+  padding: 16px 14px 12px 22px;
+  background: rgba(30, 39, 34, 0.97);
+  border-bottom: 1px solid var(--stroke);
+}
+.modal-head h2 { margin: 0; }
 .modal-body { margin: 0 0 12px; color: #dfe5e0; line-height: 1.45; }
 .choice-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .choice { border: 1px solid var(--stroke); background: rgba(255, 255, 255, 0.03); }
@@ -815,7 +870,7 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
   backdrop-filter: blur(16px);
   display: none;
 }
-#chat-dock.open { display: flex; }
+#chat-dock { display: flex; }
 #chat-dock .chat { flex: 1; }
 #chat-pops {
   position: absolute;
@@ -1103,7 +1158,7 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 #hud.tricks #piles { display: none !important; }
 
 /* A prompt docked above the hand (and your panel): the table stays in view and playable. */
-#modal-layer > .modal-backdrop.dock {
+#modal-layer > .modal-backdrop.dock, #leave-layer > .modal-backdrop.dock {
   align-items: flex-end;
   padding-bottom: calc(var(--dock-h, 110px) + 8px);
   background: none;
@@ -2389,3 +2444,32 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .dd-clock { transition: opacity 0.2s; }
 #hud.doodle #topbar, #hud.doodle #status { transition: opacity 0.2s; }
 body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { opacity: 0; pointer-events: none; }
+
+/* ---------- phones: a thumb-sized top bar ---------- */
+#btn-more { display: none; }
+#btn-more.on { background: var(--fill-hover); }
+.more-menu { min-width: 190px; }
+.more-menu .popup-item { gap: 12px; padding: 12px 14px; font-size: 0.98rem; }
+.more-menu svg.i { width: 20px; height: 20px; opacity: 0.85; }
+@media (max-width: 640px) {
+  /* Chat, Voice, Music and New game / Leave stay out; Sound, Log, Rules and End game go under More. */
+  #btn-more { display: inline-flex; }
+  #btn-sound, #btn-log, #btn-rules, #btn-stop { display: none !important; }
+  #topbar { padding: 8px 8px; }
+  #topbar .top-actions { gap: 2px; padding: 3px; }
+  #topbar .top-actions button.ghost { width: 44px; height: 44px; padding: 0; }
+  #topbar .top-actions .ico svg.i { width: 22px; height: 22px; }
+  #topbar.tighter .top-actions button.ghost { width: 40px; height: 40px; }
+  #topbar.tighter .top-actions .ico svg.i { width: 21px; height: 21px; }
+  #log, #chat-dock, #chat-pops, #banner { top: 66px; }
+  #toasts { top: 76px; }
+  .modal-head { top: -14px; margin: -14px -14px 8px; padding: 10px 10px 10px 14px; }
+  .icon-x { width: 40px; height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+@media (max-width: 640px) {
+  #preview:not(.low) { top: 66px; }
+}

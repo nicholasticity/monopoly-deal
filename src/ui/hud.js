@@ -18,6 +18,32 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 // Phones and other tall screens; must match the portrait rules in style.css.
 const PORTRAIT = matchMedia('(max-aspect-ratio: 1/1), (max-width: 640px)');
+const REDUCED_MOTION = matchMedia('(prefers-reduced-motion: reduce)');
+const PHONE = matchMedia('(max-width: 640px)');
+
+// A closing dialog or menu fades out instead of vanishing. It moves to a layer of its own
+// first, out of the way of taps and of the code that looks for an open dialog, so the next
+// one can open at once (the two cross-fade), and goes once the fade is over.
+function fadeOut(...nodes) {
+  let layer = document.getElementById('leave-layer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'leave-layer';
+    document.body.appendChild(layer);
+  }
+  for (const n of nodes) {
+    if (!n?.isConnected) continue;
+    if (REDUCED_MOTION.matches || n.classList.contains('hidden') || !n.matches('.modal-backdrop, .popup')) {
+      n.remove();
+      continue;
+    }
+    n.inert = true;
+    n.classList.add('leaving');
+    layer.appendChild(n);
+    setTimeout(() => n.remove(), 240);
+  }
+}
+const clearLayer = (layer) => fadeOut(...layer.children);
 // Each game's name in the top bar, the start screen and the game list. The picker's
 // card fan or mini icon is the logo; nothing else sits beside the name.
 const BRANDS = {
@@ -134,7 +160,8 @@ export class Hud {
     this.topbarEl = $('#topbar');
     this.pilesEl = $('#piles');
     this.piles = { deck: $('#pile-deck'), discard: $('#pile-discard') };
-    this.logEl = $('#log');
+    this.logPanel = $('#log');
+    this.logEl = $('#log-list');
     this.statusEl = $('#status');
     this.toastsEl = $('#toasts');
     this.previewEl = $('#preview');
@@ -168,6 +195,11 @@ export class Hud {
     }
     $('#btn-end').addEventListener('click', () => this.onEndTurn());
     this.newBtn.addEventListener('click', () => this.onNewGame());
+    // Phones: the top bar keeps Chat, Voice, Music and New game / Leave as big buttons; the
+    // rest wait under More.
+    this.moreBtn = $('#btn-more');
+    this.moreBtn.querySelector('.ico').innerHTML = icon('more');
+    this.moreBtn.addEventListener('click', () => this.showMore());
     this.stopBtn.addEventListener('click', () => this.onStopGame());
     $('#btn-rules').addEventListener('click', () => this.showRules());
     this.infoEl.addEventListener('click', () => this.onGameInfo());
@@ -182,7 +214,9 @@ export class Hud {
     this.soundBtn = $('#btn-sound');
     this.soundBtn.addEventListener('click', () => this.setMuted(!sound.muted));
     this.setMuted(sound.muted);
-    $('#btn-log').addEventListener('click', () => this.logEl.classList.toggle('open'));
+    $('#btn-log').addEventListener('click', () => this.setLog(!this.logPanel.classList.contains('open')));
+    $('#log-close').innerHTML = icon('close');
+    $('#log-close').addEventListener('click', () => this.setLog(false));
     this.chatBtn.addEventListener('click', () => this.setChatDock(!this.chatDock.classList.contains('open')));
     document.addEventListener('keydown', (e) => {
       // Typing in the chat or a name field isn't a shortcut, and in Wordle letters and
@@ -277,6 +311,40 @@ export class Hud {
     b.title = state === 'off' ? 'Join voice chat' : state === 'muted' ? 'Voice chat · your mic is off (M)' : 'Voice chat · your mic is on (M)';
   }
 
+  setLog(open) {
+    this.logPanel.classList.toggle('open', open);
+    $('#btn-log').classList.toggle('on', open);
+  }
+
+  // The More menu on phones: the top-bar buttons that the phone layout tucks away.
+  showMore() {
+    const btns = ['#btn-sound', '#btn-log', '#btn-rules', '#btn-stop'].map($).filter((b) => !b.classList.contains('hidden'));
+    const r = this.moreBtn.getBoundingClientRect();
+    clearLayer(this.popupLayer);
+    const backdrop = el('div', 'popup-backdrop');
+    const box = el('div', 'popup more-menu');
+    const prevCancel = this.cancelTop;
+    const done = () => {
+      clearLayer(this.popupLayer);
+      this.moreBtn.classList.remove('on');
+      this.cancelTop = prevCancel;
+    };
+    for (const b of btns) {
+      const item = el('button', 'popup-item', `${b.querySelector('.ico').innerHTML}<span class="label">${esc(b.querySelector('.txt').textContent)}</span>`);
+      item.addEventListener('click', () => {
+        done();
+        b.click();
+      });
+      box.appendChild(item);
+    }
+    backdrop.addEventListener('pointerdown', done);
+    this.popupLayer.append(backdrop, box);
+    box.style.top = `${r.bottom + 8}px`;
+    box.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+    this.moreBtn.classList.add('on');
+    this.cancelTop = done;
+  }
+
   setChatDock(open) {
     this.chatDock.classList.toggle('open', open);
     this.chatBtn.classList.toggle('on', open);
@@ -338,7 +406,7 @@ export class Hud {
       layer.appendChild(box);
       document.body.appendChild(layer);
       const done = (v) => {
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve(v);
       };
@@ -369,7 +437,7 @@ export class Hud {
       document.body.appendChild(layer);
       const done = () => {
         if (off.querySelector('input').checked) localStorage.setItem(GUIDE_OFF, '1');
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve();
       };
@@ -481,20 +549,20 @@ export class Hud {
   }
 
   closeAll() {
-    this.popupLayer.innerHTML = '';
-    this.modalLayer.innerHTML = '';
+    clearLayer(this.popupLayer);
+    clearLayer(this.modalLayer);
     this.cancelTop = null;
   }
 
   // A popup above (x, y), or below it with { below: true }.
   menu(x, y, title, options, { below = false } = {}) {
     return new Promise((resolve) => {
-      this.popupLayer.innerHTML = '';
+      clearLayer(this.popupLayer);
       const backdrop = el('div', 'popup-backdrop');
       const box = el('div', 'popup');
       box.appendChild(el('div', 'popup-title', title));
       const done = (v) => {
-        this.popupLayer.innerHTML = '';
+        clearLayer(this.popupLayer);
         this.cancelTop = null;
         resolve(v);
       };
@@ -522,7 +590,7 @@ export class Hud {
 
   // dock: a panel above the hand that leaves the table in view and usable.
   modal({ title, body, cancelable = true, wide = false, dock = false }) {
-    this.modalLayer.innerHTML = '';
+    clearLayer(this.modalLayer);
     const backdrop = el('div', `modal-backdrop${dock ? ' dock' : ''}`);
     const box = el('div', `modal${wide ? ' wide' : ''}${dock ? ' dock' : ''}`);
     box.appendChild(el('h2', null, title));
@@ -530,7 +598,7 @@ export class Hud {
     backdrop.appendChild(box);
     this.modalLayer.appendChild(backdrop);
     const close = () => {
-      this.modalLayer.innerHTML = '';
+      clearLayer(this.modalLayer);
       this.cancelTop = null;
     };
     // A button that hides the dialog for a look at the table (hand, bank, sets)
@@ -990,12 +1058,18 @@ export class Hud {
       const prevCancel = this.cancelTop;
       const layer = el('div', 'modal-backdrop top');
       const box = el('div', `modal${wide ? ' wide' : ''}`);
-      box.appendChild(el('h2', null, title));
+      // The title stays in view as you scroll, with an X to close.
+      const head = box.appendChild(el('div', 'modal-head'));
+      head.appendChild(el('h2', null, title));
+      const x = head.appendChild(el('button', 'icon-x', icon('close')));
+      x.title = 'Close';
+      x.setAttribute('aria-label', 'Close');
       box.appendChild(body);
       layer.appendChild(box);
       document.body.appendChild(layer);
+      x.addEventListener('click', () => close());
       const close = () => {
-        layer.remove();
+        fadeOut(layer);
         this.cancelTop = prevCancel;
         resolve();
       };
