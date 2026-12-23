@@ -1969,7 +1969,7 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
   transform: translate(-50%, -50%);
 }
 .pool-spin-pad { position: absolute; display: grid; place-items: center; z-index: 5; pointer-events: auto; border-radius: 14px; background: rgba(4, 10, 18, 0.55); }
-.psp-card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 92%; padding: 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(36, 56, 82, 0.97), rgba(18, 30, 46, 0.97)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.psp-card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(92%, 300px); padding: 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(36, 56, 82, 0.97), rgba(18, 30, 46, 0.97)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
 .psp-title { color: #e8eef6; font-weight: 800; }
 .psp-ball {
   --sx: 0;
@@ -1986,7 +1986,9 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
   touch-action: none;
   cursor: crosshair;
+  outline: none;
 }
+.psp-ball:focus-visible { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--gold); }
 .psp-dot { width: 16%; height: 16%; }
 .psp-hint { color: rgba(214, 228, 245, 0.75); font-size: 0.72rem; text-align: center; }
 .psp-row { display: flex; gap: 8px; }

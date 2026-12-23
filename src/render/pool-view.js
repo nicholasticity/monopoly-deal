@@ -187,6 +187,17 @@ export class PoolView extends TableView {
     const card = div('psp-card', pad);
     div('psp-title', card, 'Spin');
     const ball = (this.spinBall = div('psp-ball', card));
+    // Arrow keys move the spot too.
+    ball.tabIndex = 0;
+    ball.setAttribute('role', 'application');
+    ball.setAttribute('aria-label', 'Where the cue strikes the cue ball: arrow keys move it');
+    ball.addEventListener('keydown', (e) => {
+      const step = { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, 0.25], ArrowDown: [0, -0.25] }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.setSpin({ x: this.spin.x + step[0], y: this.spin.y + step[1] });
+    });
     this.spinDot = div('psp-dot', ball);
     div('psp-hint', card, 'Top follows through · bottom draws back · sides kick off the cushions');
     const row = div('psp-row', card);
@@ -232,6 +243,7 @@ export class PoolView extends TableView {
   openSpin() {
     this.setSpin(this.spin);
     this.spinPad.classList.remove('hidden');
+    this.spinBall.focus({ preventScroll: true });
   }
 
   closeSpin() {
@@ -294,7 +306,7 @@ export class PoolView extends TableView {
     this.canvas.addEventListener('pointerup', end);
     this.canvas.addEventListener('pointercancel', () => (this.drag = null));
     document.addEventListener('keydown', (e) => {
-      if (!this.aim || this.root.hidden || e.target.closest?.('input, textarea') || document.querySelector('#modal-layer > .modal-backdrop:not(.hidden), body > .modal-backdrop.top')) return;
+      if (!this.aim || this.root.hidden || !this.spinPad.classList.contains('hidden') || e.target.closest?.('input, textarea') || document.querySelector('#modal-layer > .modal-backdrop:not(.hidden), body > .modal-backdrop.top')) return;
       const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') this.turn((k === 'ArrowLeft' ? -1 : 1) * NUDGE * (e.shiftKey ? 8 : 1));
       else if (k === 'ArrowUp' || k === 'ArrowDown') {
@@ -601,9 +613,8 @@ export class PoolView extends TableView {
     setBox(this.powerEl, power);
     setBox(this.wheelEl, wheel);
     setBox(this.spinBtn, spin);
-    // The spin picker sits over the table.
-    const padSize = Math.min(table.w, table.h, 300);
-    setBox(this.spinPad, { x: table.x + (table.w - padSize) / 2, y: table.y + (table.h - padSize) / 2, w: padSize, h: padSize });
+    // The spin picker sits over the table, dimming it.
+    setBox(this.spinPad, table);
     setBox(this.hintEl, hint);
     this.cardsEl.style.setProperty('--card-w', `${cards.cardW}px`);
     this.cardsEl.style.setProperty('--vs-w', `${cards.vsW}px`);
