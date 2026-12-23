@@ -6,6 +6,39 @@ const note = (midi) => 440 * 2 ** ((midi - 69) / 12);
 // How close two of the same effect may come (s): pool's clicks can come thick and fast.
 const GAPS = { clack: 0.02, cushion: 0.03, pocket: 0.08 };
 
+// Sample-built sounds (pool): each adds into d, at sr samples a second, from `at` (s).
+// pulse: the push of a hit lasting T (s) as it reaches the ear, the rate of change of
+// a half-sine shove: one sharp up-and-down, the shorter the brighter.
+function pulse(d, sr, at, T, amp) {
+  const i0 = Math.round(at * sr);
+  const n = Math.max(2, Math.round(T * sr));
+  for (let i = 0; i < n && i0 + i < d.length; i++) d[i0 + i] += amp * Math.cos((Math.PI * i) / n);
+}
+// grit: a dry crackle (differenced noise, so only highs) dying away over tau.
+function grit(d, sr, at, tau, amp) {
+  const i0 = Math.round(at * sr);
+  let last = 0;
+  for (let i = 0; i0 + i < d.length && i < tau * sr * 6; i++) {
+    const r = Math.random() * 2 - 1;
+    d[i0 + i] += amp * (r - last) * Math.exp(-i / (tau * sr));
+    last = r;
+  }
+}
+// rumble: a low, soft noise (averaged over `smooth` samples) dying away over tau, with
+// an optional fade-in (s): thuds, and a ball rolling away.
+function rumble(d, sr, at, tau, amp, smooth = 6, rise = 0) {
+  const i0 = Math.round(at * sr);
+  const buf = new Float32Array(smooth);
+  let sum = 0;
+  for (let i = 0; i0 + i < d.length && i < tau * sr * 6; i++) {
+    const r = Math.random() * 2 - 1;
+    sum += r - buf[i % smooth];
+    buf[i % smooth] = r;
+    const fade = rise ? Math.min(1, i / (rise * sr)) : 1;
+    d[i0 + i] += ((amp * sum) / Math.sqrt(smooth)) * Math.exp(-i / (tau * sr)) * fade;
+  }
+}
+
 // Each effect schedules its notes from time t; n is how many cards it is for.
 const EFFECTS = {
   // Cards sliding off the deck.
@@ -58,41 +91,54 @@ const EFFECTS = {
   flip: (s, t) => {
     for (let i = 0; i < 5; i++) s.noise(t + i * 0.12, { dur: 0.07, gain: 0.2, type: 'bandpass', freq: 1700, to: 800, q: 1.2 });
   },
-  // Pool. Each is passed how hard (v, m/s): a soft kiss is a quiet, dull tick and a
-  // break a loud, bright crack. Two balls knocking together: the hard click of
-  // phenolic, a very short, bright burst with a little ring that rises with the blow.
+  // Pool. Each is passed how hard (v, m/s). Pool balls are solid phenolic resin: two
+  // touch for only about a quarter of a millisecond and ring far too high to hear, so
+  // a knock is almost nothing but that pressure pulse, a hard, dry click with no ring
+  // (any tone at all is what makes a ball sound hollow), and a faint echo off the
+  // table. Each is built sample by sample (see pulse).
+  // Two balls knocking together: harder is louder, and a shorter, brighter pulse.
   clack: (s, t, v = 1) => {
-    const k = Math.min(1, Math.max(0.04, v / 3.5));
-    const bright = 2600 + 2400 * k;
-    s.noise(t, { dur: 0.012 + 0.02 * k, gain: 0.08 + 0.55 * k, type: 'bandpass', freq: bright, q: 0.9, attack: 0.001 });
-    s.noise(t, { dur: 0.006 + 0.01 * k, gain: 0.05 + 0.3 * k, type: 'highpass', freq: 5500, attack: 0.001 });
-    s.tone(t, 1750 + 900 * k, { dur: 0.03 + 0.03 * k, gain: 0.02 + 0.07 * k, attack: 0.001, to: 1500 + 700 * k });
-    s.tone(t, 3900 + 700 * k, { dur: 0.02 + 0.02 * k, gain: 0.01 + 0.04 * k, attack: 0.001 });
+    const k = Math.min(1, Math.max(0.03, v / 4));
+    s.pcm(t, 0.03, (d, sr) => {
+      pulse(d, sr, 0, 0.00038 - 0.00018 * k, 1);
+      grit(d, sr, 0, 0.0012, 0.22);
+      // The table under the balls, and the room: soft, late copies.
+      pulse(d, sr, 0.0065, 0.0009, 0.22);
+      pulse(d, sr, 0.0135, 0.0014, 0.1);
+    }, 0.12 + 0.75 * k);
   },
-  // The cue's leather tip on the cue ball: a soft, woody tock, sharper the harder.
+  // The cue's leather tip on the cue ball: the same click, softened by the leather.
   cue: (s, t, v = 1) => {
     const k = Math.min(1, Math.max(0.05, v / 6));
-    s.noise(t, { dur: 0.025 + 0.015 * k, gain: 0.12 + 0.3 * k, type: 'bandpass', freq: 900 + 900 * k, q: 1.4, attack: 0.001 });
-    s.tone(t, 360 + 160 * k, { dur: 0.05, gain: 0.04 + 0.08 * k, attack: 0.001, to: 260 });
+    s.pcm(t, 0.03, (d, sr) => {
+      pulse(d, sr, 0, 0.0011 - 0.0004 * k, 1);
+      grit(d, sr, 0, 0.002, 0.12);
+      pulse(d, sr, 0.007, 0.0016, 0.15);
+    }, 0.12 + 0.4 * k);
   },
-  // A ball into a cushion: a dull rubber thump, and the rail's wood answering faintly.
+  // A ball into a cushion: the rubber gives, so a slower, duller push, and the rail's
+  // wood knocking under it.
   cushion: (s, t, v = 1) => {
     const k = Math.min(1, Math.max(0.05, v / 3));
-    s.noise(t, { dur: 0.05 + 0.05 * k, gain: 0.08 + 0.3 * k, type: 'lowpass', freq: 380 + 400 * k, to: 140, attack: 0.002 });
-    s.tone(t, 120 + 40 * k, { dur: 0.08, gain: 0.04 + 0.1 * k, attack: 0.002, to: 80 });
-    s.noise(t + 0.004, { dur: 0.02, gain: 0.02 + 0.06 * k, type: 'bandpass', freq: 1300, q: 2, attack: 0.001 });
+    s.pcm(t, 0.06, (d, sr) => {
+      pulse(d, sr, 0, 0.0028 - 0.001 * k, 1);
+      rumble(d, sr, 0.0005, 0.012, 0.35, 6);
+      pulse(d, sr, 0.0005, 0.0006, 0.12 * k);
+    }, 0.15 + 0.6 * k);
   },
-  // A ball dropping: the knock on the pocket's lip, the drop, and a rattle as it rolls
-  // away inside the table.
+  // A ball dropping: a knock on the pocket's lip, a soft thud into the pocket, and the
+  // ball rolling off down the return, knocking the balls already there.
   pocket: (s, t, v = 1) => {
-    const k = Math.min(1, Math.max(0.15, v / 3));
-    s.noise(t, { dur: 0.02, gain: 0.08 + 0.2 * k, type: 'bandpass', freq: 1800, q: 1.5, attack: 0.001 });
-    s.noise(t + 0.03, { dur: 0.14, gain: 0.25 + 0.2 * k, type: 'lowpass', freq: 650, to: 160 });
-    s.tone(t + 0.03, 105, { dur: 0.16, gain: 0.1 + 0.06 * k, to: 65 });
-    for (let i = 0; i < 4; i++) {
-      const at = t + 0.2 + i * (0.07 + i * 0.025);
-      s.noise(at, { dur: 0.025, gain: (0.09 - i * 0.018) * (0.6 + 0.4 * k), type: 'bandpass', freq: 900 - i * 90, q: 2.5, attack: 0.001 });
-    }
+    const k = Math.min(1, Math.max(0.2, v / 3));
+    s.pcm(t, 0.7, (d, sr) => {
+      pulse(d, sr, 0, 0.0009, 0.5 * k);
+      pulse(d, sr, 0.04, 0.004, 0.9);
+      rumble(d, sr, 0.04, 0.02, 0.5, 8);
+      rumble(d, sr, 0.12, 0.5, 0.06, 24, 0.12);
+      pulse(d, sr, 0.42, 0.0005, 0.22);
+      grit(d, sr, 0.42, 0.001, 0.06);
+      pulse(d, sr, 0.55, 0.0005, 0.12);
+    }, 0.35 + 0.35 * k);
   },
   // The discard pile riffled into a new deck.
   shuffle: (s, t) => {
@@ -172,6 +218,20 @@ class Sound {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     g.connect(this.out);
     return g;
+  }
+
+  // A sound built sample by sample: fill(data, sampleRate) writes dur seconds of it.
+  pcm(t, dur, fill, gain = 0.5) {
+    const ctx = this.ctx;
+    const buf = ctx.createBuffer(1, Math.ceil(dur * ctx.sampleRate), ctx.sampleRate);
+    fill(buf.getChannelData(0), ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g);
+    g.connect(this.out);
+    src.start(t);
   }
 
   // A pitched note, optionally sliding to another pitch.
