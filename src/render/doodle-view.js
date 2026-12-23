@@ -19,10 +19,15 @@ const FLUSH_MS = 160;
 // Fewest canvas units between two points of a stroke (the rest are dropped).
 const MIN_STEP = 3;
 // How long the table goes on expecting a phone's keyboard after you tap the box, while
-// none shows up yet (ms), and how long the move into or out of typing takes (keep in
-// sync with style.css).
-const GUESS_MS = 900;
+// none shows up yet (ms); how long the screen has to stay still before the table fits
+// itself to the keyboard (ms), so a keyboard sliding up moves it once, not on every
+// step; and how long the move into or out of typing takes (keep in sync with style.css).
+const GUESS_MS = 1500;
+const SETTLE_MS = 200;
 const GLIDE_MS = 280;
+// Room left for a phone's keyboard the first time, before its height is known: a bit
+// more than most take, so the box starts out above it and the page needn't slide.
+const KEYBOARD_GUESS = { tall: 0.5, wide: 0.6 };
 const TOUCH = globalThis.matchMedia?.('(pointer: coarse)');
 // Where the keyboard's height on this screen is kept between visits.
 const KEYBOARD_KEY = 'md-keyboard';
@@ -150,12 +155,21 @@ export class DoodleView extends TableView {
       this.tappedAt = Date.now();
       this.refit();
       clearTimeout(this.guessTimer);
-      this.guessTimer = setTimeout(() => this.refit(), GUESS_MS + 50);
+      // Once the keyboard has had time to arrive, fit it exactly (a small glide, and only
+      // the first time on a screen: after that its height is known).
+      this.guessTimer = setTimeout(() => {
+        if (document.activeElement === this.input) this.glide();
+        this.refit();
+      }, GUESS_MS + 50);
     };
     this.input.addEventListener('focus', tapped);
     this.input.addEventListener('click', tapped);
     this.input.addEventListener('blur', () => this.refit());
-    const moved = () => (document.activeElement === this.input || this.geo?.typing) && this.refit();
+    const moved = () => {
+      if (document.activeElement !== this.input && !this.geo?.typing) return;
+      clearTimeout(this.settleTimer);
+      this.settleTimer = setTimeout(() => this.refit(), SETTLE_MS);
+    };
     globalThis.visualViewport?.addEventListener('resize', moved);
     globalThis.visualViewport?.addEventListener('scroll', moved);
     // The time left, beside the word while you type.
@@ -198,8 +212,7 @@ export class DoodleView extends TableView {
 
   // ---------- typing ----------
 
-  // Lays the table out again on the next frame; the word, the drawing and the guesses
-  // glide to their new places, and the bars fade.
+  // Lays the table out again on the next frame.
   refit() {
     if (this.refitting) return;
     this.refitting = true;
@@ -209,19 +222,32 @@ export class DoodleView extends TableView {
         document.body.classList.remove('dd-typing');
         return;
       }
-      this.root.classList.add('glide');
-      clearTimeout(this.glideTimer);
-      this.glideTimer = setTimeout(() => this.root.classList.remove('glide'), GLIDE_MS + 60);
-      this.gliding = true;
       this.resize();
-      this.gliding = false;
     });
   }
 
-  // A new size snaps everything into place, except while gliding.
+  // Going into or out of typing, the word, the drawing and the guesses glide to their
+  // new places and the bars fade; any other change (the keyboard settling) is instant,
+  // so nothing bounces.
+  glide() {
+    this.root.classList.add('glide');
+    clearTimeout(this.glideTimer);
+    this.glideTimer = setTimeout(() => this.root.classList.remove('glide'), GLIDE_MS + 60);
+  }
+
   snap(fn) {
-    if (this.gliding) fn();
+    if (this.root.classList.contains('glide')) fn();
     else super.snap(fn);
+  }
+
+  // While Doodle is up, Android's Chrome makes the page shorter for the keyboard rather
+  // than sliding it up under it, so the page never moves on its own.
+  setKeyboardMode(on) {
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) return;
+    const base = meta.content.replace(/,\s*interactive-widget=[\w-]+/, '');
+    const want = on ? `${base}, interactive-widget=resizes-content` : base;
+    if (meta.content !== want) meta.content = want;
   }
 
   // While you type a guess and a phone's keyboard covers part of the screen: the band
@@ -232,7 +258,8 @@ export class DoodleView extends TableView {
     const { w, h } = this.size;
     const typing = !!this.input && document.activeElement === this.input && this.canGuess;
     if (!typing) {
-      this.tall = { w, h };
+      // How tall the table is with no keyboard up (not while you type in the chat).
+      if (!document.activeElement?.matches?.('input, textarea') || this.tall?.w !== w) this.tall = { w, h };
       return null;
     }
     const vv = globalThis.visualViewport;
@@ -243,21 +270,12 @@ export class DoodleView extends TableView {
       y0 = clamp(vv.offsetTop - top, 0, h);
       y1 = clamp(vv.offsetTop - top + vv.height, y0, h);
     }
-    const shrunk = this.tall?.w === w && h < this.tall.h - 80;
-    if (y1 - y0 <= h - 80 || shrunk) {
-      // The keyboard is up: remember how tall it was on this screen, for next time.
-      const kb = shrunk ? this.tall.h - h : h - (y1 - y0);
-      const at = shrunk ? this.tall : { w, h };
-      if (this.keyboard?.kb !== kb) {
-        this.keyboard = { w: at.w, h: at.h, kb };
-        try {
-          localStorage.setItem(KEYBOARD_KEY, JSON.stringify(this.keyboard));
-        } catch {}
-      }
-      return { y0, y1 };
-    }
-    // Just tapped on a phone, keyboard not up yet: make room for one about as tall as
-    // last time (or a guess), so it only has to settle once it's there.
+    const full = this.tall?.w === w ? this.tall.h : h;
+    const shrunk = h < full - 80;
+    const up = y1 - y0 <= h - 80 || shrunk;
+    // Just tapped on a phone: leave room for a keyboard as tall as last time (or a guess)
+    // until it has had time to arrive, so the table moves once, as you tap, and not again
+    // as the keyboard slides up. A keyboard taller than that is let in at once.
     if (TOUCH?.matches && Date.now() - (this.tappedAt ?? 0) < GUESS_MS) {
       if (this.keyboard === undefined) {
         try {
@@ -267,10 +285,19 @@ export class DoodleView extends TableView {
         }
       }
       const k = this.keyboard;
-      const guess = k?.w === w && k?.h === h ? k.kb : Math.round(h * (h > w ? 0.45 : 0.55));
-      return { y0, y1: Math.max(y0 + 160, y1 - guess) };
+      const guess = k?.w === w && k?.h === full ? k.kb : Math.round(full * (full > w ? KEYBOARD_GUESS.tall : KEYBOARD_GUESS.wide));
+      return { y0, y1: clamp(Math.min(y1, full - guess), y0 + 160, h) };
     }
-    return null;
+    if (!up) return null;
+    // The keyboard is up: remember how tall it was on this screen, for next time.
+    const kb = full - (y1 - y0);
+    if (this.keyboard?.kb !== kb || this.keyboard?.h !== full) {
+      this.keyboard = { w, h: full, kb };
+      try {
+        localStorage.setItem(KEYBOARD_KEY, JSON.stringify(this.keyboard));
+      } catch {}
+    }
+    return { y0, y1 };
   }
 
   // Typing on a phone: the bars and the status line go, and the word, the drawing, the
@@ -420,6 +447,7 @@ export class DoodleView extends TableView {
   attach(game) {
     this.inkKey = this.feedKey = this.wordKey = '';
     this.turnSeen = 0;
+    this.setKeyboardMode(true);
     super.attach(game);
   }
 
@@ -432,6 +460,7 @@ export class DoodleView extends TableView {
     for (const e of [this.wordEl, this.paperEl, this.toolsEl, this.sideEl, this.clockEl]) e.classList.add('hidden');
     this.input.blur();
     document.body.classList.remove('dd-typing');
+    this.setKeyboardMode(false);
   }
 
   // ---------- geometry ----------
@@ -476,6 +505,7 @@ export class DoodleView extends TableView {
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
     const band = this.typingBand();
+    if (this.geo && !!band !== !!this.geo.typing) this.glide();
 
     let paper;
     let side;

@@ -392,9 +392,10 @@ Draw a secret word while everyone else races to guess it, then pass the pen on.
   letters, and a few letters show up as the time runs down. On a phone, while the keyboard
   is up, the player bars and the status line make way, so the word, the clock, the whole
   drawing, the last few guesses and your box all fit above it (beside each other when the
-  phone is on its side). It all glides into place as soon as you tap the box, making room
-  for a keyboard as tall as the last one, and glides back when the keyboard goes. Tapping
-  Guess keeps the keyboard up for your next try.
+  phone is on its side). It all glides into place once, as you tap the box, making room
+  for a keyboard as tall as the last one, and stays put while the keyboard slides up (on
+  Android the page is told to shrink for the keyboard rather than slide under it). It
+  glides back when the keyboard goes. Tapping Guess keeps the keyboard up for your next try.
 - **Points:** a right guess scores up to 250, more the sooner it comes. The drawer scores
   40 for each player who gets it, and 30 more if everyone does.
 - The turn ends when everyone has it or the time's up, and then the word shows. Everyone
