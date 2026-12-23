@@ -116,15 +116,21 @@ const EFFECTS = {
       pulse(d, sr, 0.007, 0.0016, 0.15);
     }, 0.12 + 0.4 * k);
   },
-  // A ball into a cushion: the rubber gives, so a slower, duller push, and the rail's
-  // wood knocking under it.
+  // A ball into a cushion. A good cushion is quiet: the ball sinks into cloth-covered
+  // rubber for a few milliseconds, so it's a soft, muffled "tup", far gentler than two
+  // balls meeting and with no boom (a loud thud or a hollow knock is what players hear
+  // from a worn or loose rail). Only a hard hit adds a faint, dry tap from the wooden
+  // rail behind the rubber, and a brush of the cloth.
   cushion: (s, t, v = 1) => {
-    const k = Math.min(1, Math.max(0.05, v / 3));
-    s.pcm(t, 0.06, (d, sr) => {
-      pulse(d, sr, 0, 0.0028 - 0.001 * k, 1);
-      rumble(d, sr, 0.0005, 0.012, 0.35, 6);
-      pulse(d, sr, 0.0005, 0.0006, 0.12 * k);
-    }, 0.15 + 0.6 * k);
+    const k = Math.min(1, Math.max(0.05, v / 3.5));
+    s.pcm(t, 0.03, (d, sr) => {
+      // The rubber taking the ball: a rounded push, quicker when hit harder.
+      pulse(d, sr, 0, 0.0016 - 0.0006 * k, 1);
+      // The cloth at the moment of contact.
+      grit(d, sr, 0, 0.0008, 0.05 + 0.08 * k);
+      // The wooden rail, just after.
+      pulse(d, sr, 0.0012, 0.0005, 0.25 * k * k);
+    }, 0.06 + 0.32 * k);
   },
   // A ball dropping: a knock on the pocket's lip, a soft thud into the pocket, and the
   // ball rolling off down the return, knocking the balls already there.
