@@ -11,6 +11,12 @@
 // stops, then its roll carries it on after it (follow); the ball it hit slides first.
 // Units are metres and seconds; x runs along the table (head rail at 0, foot rail at
 // LENGTH), y across it.
+//
+// Spin: the cue can strike above or below centre (top spin carries the cue ball on
+// after a hit, back spin draws it back) and left or right of it (side spin, "english",
+// which kicks it sideways off a cushion). Top and back spin start w ahead of or behind
+// v; side spin is s, the surface speed of its spin about the vertical: it wears off on
+// the cloth and the cushion grips it.
 
 export const LENGTH = 2.54; // a 9-foot table's playing surface
 export const WIDTH = 1.27;
@@ -45,26 +51,45 @@ const RAIL_E = 0.74; // cushion restitution
 // A cushion takes most of a ball's roll into it, and some of its roll along it.
 const RAIL_ROLL_IN = 0.35;
 const RAIL_ROLL_ALONG = 0.85;
+// Side spin: how fast the cloth wears it off (surface speed, m/s²), and how hard a
+// cushion grips it (friction against the cushion's push).
+const SPIN_FRIC = 1.2;
+const RAIL_GRIP = 0.2;
+// The cue tip may strike up to half the ball's radius off centre; that sets the ball
+// turning at 5/2 · 0.5 of its speed (a solid ball struck off centre).
+const SPIN_K = 1.25;
 const STOP = 0.005; // slower than this (m/s), and not slipping, is stopped
 const MAX_TIME = 40; // no shot lasts longer (s)
 
 // `balls`: [{ id, x, y, potted }], id 0 the cue ball. The cue ball leaves along
-// (dx, dy) (normalised here) at `power` (0–1) of MAX_SPEED.
+// (dx, dy) (normalised here) at `power` (0–1) of MAX_SPEED, struck at `spin` { x, y }
+// off centre (each −1 to 1, within the unit circle: x > 0 right of centre as the
+// shooter sees it, y > 0 above).
 // Returns { balls (where they end up), time, events, frames? }:
-//   events.first: the first ball the cue ball touched (id, or null)
+//   events.first: the first ball the cue ball touched (id, or null), events.firstT when
+//   (s)
 //   events.pocketed: [{ id, pocket }] in the order they dropped
 //   events.rail: whether any ball touched a cushion after the cue ball's first contact
+//   events.cushions: [{ t, speed }] balls meeting a cushion, for sounds
 //   events.hits: [{ t, speed }] ball-on-ball knocks and events.drops: [{ t, id }], for sounds
 // With record: n, `frames` holds every ball's position every n steps:
 // [[x0, y0, x1, y1, …] per ball id, NaN while potted].
-export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
+// maxTime: stop sooner (for the aiming guide).
+export function simulate(balls, dx, dy, power, { record = 0, spin = null, maxTime = MAX_TIME } = {}) {
   const len = Math.sqrt(dx * dx + dy * dy) || 1;
   const speed = Math.max(0, Math.min(1, power)) * MAX_SPEED;
-  const live = balls.map((b) => ({ id: b.id, x: b.x, y: b.y, vx: 0, vy: 0, wx: 0, wy: 0, potted: !!b.potted }));
+  const live = balls.map((b) => ({ id: b.id, x: b.x, y: b.y, vx: 0, vy: 0, wx: 0, wy: 0, s: 0, potted: !!b.potted }));
   const cue = live.find((b) => b.id === 0);
-  cue.vx = (dx / len) * speed;
-  cue.vy = (dy / len) * speed;
-  const events = { first: null, pocketed: [], rail: false, hits: [], drops: [] };
+  const ux = dx / len;
+  const uy = dy / len;
+  cue.vx = ux * speed;
+  cue.vy = uy * speed;
+  const { x: side, y: top } = spinOf(spin);
+  cue.wx = ux * speed * SPIN_K * top;
+  cue.wy = uy * speed * SPIN_K * top;
+  // Struck right of centre, it turns anticlockwise seen from above: its front moves left.
+  cue.s = -speed * SPIN_K * side;
+  const events = { first: null, firstT: null, pocketed: [], rail: false, cushions: [], hits: [], drops: [] };
   const frames = record ? [] : null;
   const snap = () => {
     const row = [];
@@ -77,10 +102,14 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
   if (record) snap();
   let t = 0;
   let step = 0;
-  for (; t < MAX_TIME; t += DT, step++) {
+  for (; t < maxTime; t += DT, step++) {
     let moving = false;
     for (const b of live) {
       if (b.potted || (b.vx === 0 && b.vy === 0 && b.wx === 0 && b.wy === 0)) continue;
+      if (b.s !== 0) {
+        const ds = SPIN_FRIC * DT;
+        b.s = b.s > ds ? b.s - ds : b.s < -ds ? b.s + ds : 0;
+      }
       const sx = b.vx - b.wx;
       const sy = b.vy - b.wy;
       const slip = Math.sqrt(sx * sx + sy * sy);
@@ -106,7 +135,7 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
         const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
         const slower = v - (ROLL + DAMP * v) * DT;
         if (slower <= STOP) {
-          b.vx = b.vy = b.wx = b.wy = 0;
+          b.vx = b.vy = b.wx = b.wy = b.s = 0;
           continue;
         }
         b.vx *= slower / v;
@@ -128,7 +157,7 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
         const ey = b.y - q.y;
         if (ex * ex + ey * ey < q.r * q.r) {
           b.potted = true;
-          b.vx = b.vy = b.wx = b.wy = 0;
+          b.vx = b.vy = b.wx = b.wy = b.s = 0;
           events.pocketed.push({ id: b.id, pocket: p });
           events.drops.push({ t, id: b.id });
           break;
@@ -157,7 +186,10 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
           a.vy -= j2 * uy;
           b.vx += j2 * ux;
           b.vy += j2 * uy;
-          if (events.first == null && (a.id === 0 || b.id === 0)) events.first = a.id === 0 ? b.id : a.id;
+          if (events.first == null && (a.id === 0 || b.id === 0)) {
+            events.first = a.id === 0 ? b.id : a.id;
+            events.firstT = t;
+          }
           events.hits.push({ t, speed: closing });
         }
         // Never left overlapping.
@@ -172,25 +204,46 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
     for (const b of live) {
       if (b.potted) continue;
       let bounced = false;
+      let into = 0;
+      // Side spin against a cushion: the cushion grips the turning ball where it touches
+      // and kicks it along the cushion (as far as its push allows, and until the ball's
+      // surface there stops slipping), which uses up some of the spin. (nx, ny): out of
+      // the table, into the cushion.
+      const english = (nx, ny, vin) => {
+        if (b.s === 0) return;
+        const kick = Math.min(RAIL_GRIP * (1 + RAIL_E) * vin, (2 / 7) * (b.s > 0 ? b.s : -b.s));
+        const sign = b.s > 0 ? 1 : -1;
+        // Its surface there moves s along (−ny, nx); the kick is the other way.
+        b.vx += sign * kick * ny;
+        b.vy -= sign * kick * nx;
+        b.s -= sign * 2.5 * kick;
+      };
       // Off a cushion: back out across it, losing some speed; most of the roll into the
       // cushion goes, so the ball slides away and picks up its roll again.
-      const offX = () => {
+      const offX = (nx) => {
+        const vin = b.vx > 0 ? b.vx : -b.vx;
         b.vx = -b.vx * RAIL_E;
         b.wx = -b.wx * RAIL_ROLL_IN;
         b.wy *= RAIL_ROLL_ALONG;
+        english(nx, 0, vin);
         bounced = true;
+        into = vin > into ? vin : into;
       };
-      const offY = () => {
+      const offY = (ny) => {
+        const vin = b.vy > 0 ? b.vy : -b.vy;
         b.vy = -b.vy * RAIL_E;
         b.wy = -b.wy * RAIL_ROLL_IN;
         b.wx *= RAIL_ROLL_ALONG;
+        english(0, ny, vin);
         bounced = true;
+        into = vin > into ? vin : into;
       };
-      if (b.x < R) { b.x = R; if (b.vx < 0) offX(); }
-      else if (b.x > LENGTH - R) { b.x = LENGTH - R; if (b.vx > 0) offX(); }
-      if (b.y < R) { b.y = R; if (b.vy < 0) offY(); }
-      else if (b.y > WIDTH - R) { b.y = WIDTH - R; if (b.vy > 0) offY(); }
+      if (b.x < R) { b.x = R; if (b.vx < 0) offX(-1); }
+      else if (b.x > LENGTH - R) { b.x = LENGTH - R; if (b.vx > 0) offX(1); }
+      if (b.y < R) { b.y = R; if (b.vy < 0) offY(-1); }
+      else if (b.y > WIDTH - R) { b.y = WIDTH - R; if (b.vy > 0) offY(1); }
       if (bounced && events.first != null) events.rail = true;
+      if (bounced) events.cushions.push({ t, speed: into });
     }
     if (record && step % record === 0) snap();
   }
@@ -202,6 +255,18 @@ export function simulate(balls, dx, dy, power, { record = 0 } = {}) {
     frames,
     frameDt: record * DT,
   };
+}
+
+// A cue tip's place on the ball, made safe: numbers, inside the unit circle.
+export function spinOf(spin) {
+  let x = Number.isFinite(spin?.x) ? spin.x : 0;
+  let y = Number.isFinite(spin?.y) ? spin.y : 0;
+  const d = Math.sqrt(x * x + y * y);
+  if (d > 1) {
+    x /= d;
+    y /= d;
+  }
+  return { x, y };
 }
 
 // Whether a ball at (x, y) would sit on the table without touching another.

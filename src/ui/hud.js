@@ -11,6 +11,7 @@ import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../pok
 import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
+import { BOT_LEVELS, DEFAULT_BOT_LEVEL } from '../pool/ai.js';
 import { sound } from './sound.js';
 import { icon } from './icons.js';
 import { morph } from './motion.js';
@@ -922,6 +923,7 @@ export class Hud {
           <div class="opt-row" id="opt-rounds-row"><span>Rounds</span><div class="seg" id="opt-rounds">${ROUND_COUNTS.map((n) => `<button data-v="${n}" class="${n === (ROUND_COUNTS.includes(defaults.rounds) ? defaults.rounds : DEFAULT_ROUNDS) ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-stack-row"><span>Stack</span><div class="seg" id="opt-stack">${STACKS.map((n) => `<button data-v="${n}" class="${n === (STACKS.includes(defaults.stack) ? defaults.stack : DEFAULT_STACK) ? 'on' : ''}">${n.toLocaleString('en-US')}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-blinds-row"><span>Blinds</span><div class="seg" id="opt-blinds">${BLINDS.map((b) => `<button data-v="${blindsKey(b)}" class="${blindsKey(b) === (BLINDS.some((x) => blindsKey(x) === defaults.blinds) ? defaults.blinds : blindsKey(DEFAULT_BLINDS)) ? 'on' : ''}">${blindsKey(b)}</button>`).join('')}</div></div>
+          <div class="opt-row" id="opt-bots-row"><span>Computer</span><div class="seg" id="opt-bots">${Object.entries(BOT_LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === (BOT_LEVELS[defaults.poolLevel] ? defaults.poolLevel : DEFAULT_BOT_LEVEL) ? 'on' : ''}">${l.name}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-level-row"><span>Level</span><div class="seg" id="opt-level">${Object.entries(LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === level ? 'on' : ''}" title="${l.hint}">${l.name}</button>`).join('')}</div></div>
           <button class="primary big" id="opt-start">${pool ? 'Rack them up' : this.game === 'poker' ? 'Shuffle up' : ['bingo', 'wordle', 'sudoku'].includes(this.game) ? 'Start the game' : this.game === 'doodle' ? 'Pens out' : 'Deal the cards'}</button>
         </div>
@@ -951,6 +953,9 @@ export class Hud {
       // Sudoku: how hard the puzzle is.
       const levelPick = seg('#opt-level');
       $b('#opt-level-row').hidden = !sudoku;
+      // Pool: how good the computer players are.
+      const botsPick = seg('#opt-bots');
+      $b('#opt-bots-row').hidden = !pool;
       // Least Count: how many rounds.
       const roundsPick = seg('#opt-rounds');
       $b('#opt-rounds-row').hidden = this.game !== 'leastcount';
@@ -1000,7 +1005,7 @@ export class Hud {
 
       const finish = (choice) => {
         close();
-        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), rounds: Number(roundsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
+        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), rounds: Number(roundsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
       };
       const onlineName = () => {
         const name = nameInput.value.trim();
@@ -1179,6 +1184,7 @@ const POOL_RULES = `
         <li>Once your group is cleared, go for the 8. Sink it and you win. Sink it too early, or with a foul (a scratch), and you lose. An 8 potted on the break is put back.</li>
       </ul>
       <p><b>How to shoot:</b> drag on the table to swing the cue round the cue ball, or tap a ball to aim straight at it. The guide shows the cue ball’s path to a ghost ball where it hits, then which way each ball goes (red with a cross if that ball isn’t yours to hit first). Fine-tune with the <b>wheel</b> on the right (or ← →). To shoot, <b>pull the cue</b> on the left down as far as the power you want and let go (or set the power with ↑ ↓ and press Space). With ball in hand (a ✋ on the cue ball), drag the cue ball where you want it.</p>
+      <p><b>Spin:</b> tap the little cue ball above the wheel and put the red spot where the cue should strike. High makes the cue ball follow through after a hit, low draws it back, and left or right kicks it that way off a cushion. The dashed line shows where the cue ball goes after the hit, with your power and spin. Each shot starts from a centre hit. Playing the computer, pick how good it is (Easy, Normal or Hard) before you rack up.</p>
       <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds.</p>
       <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>`;
 

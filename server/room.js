@@ -536,7 +536,8 @@ export class Room {
     const dy = num(v?.dy);
     if (dx == null || dy == null || (dx === 0 && dy === 0)) return;
     const cue = v.cue && num(v.cue.x) != null && num(v.cue.y) != null ? { x: v.cue.x, y: v.cue.y } : null;
-    const msg = { type: 'aim', seat: m.seat, dx, dy, pull: Math.max(0, Math.min(1, num(v.pull) ?? 0)), cue };
+    const spin = v.spin && num(v.spin.x) != null && num(v.spin.y) != null ? { x: Math.max(-1, Math.min(1, v.spin.x)), y: Math.max(-1, Math.min(1, v.spin.y)) } : null;
+    const msg = { type: 'aim', seat: m.seat, dx, dy, pull: Math.max(0, Math.min(1, num(v.pull) ?? 0)), cue, spin };
     for (const x of this.humans) if (x !== m) x.conn?.send(msg);
   }
 
@@ -951,7 +952,7 @@ class SeatController {
   // they won't do.
   chooseShot(game, me, args) {
     const num = (x) => (typeof x === 'number' ? x : NaN);
-    const parse = (v) => (v && typeof v === 'object' ? { dx: num(v.dx), dy: num(v.dy), power: num(v.power), cue: v.cue ? { x: num(v.cue.x), y: num(v.cue.y) } : null } : null);
+    const parse = (v) => (v && typeof v === 'object' ? { dx: num(v.dx), dy: num(v.dy), power: num(v.power), spin: v.spin ? { x: num(v.spin.x), y: num(v.spin.y) } : null, cue: v.cue ? { x: num(v.cue.x), y: num(v.cue.y) } : null } : null);
     return this.room.ask(this.m, 'shot', args, () => this.m.ai.chooseShot(game, me, args), parse);
   }
 

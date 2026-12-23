@@ -61,6 +61,14 @@ const EFFECTS = {
     s.noise(t, { dur: 0.035, gain: 0.3, type: 'bandpass', freq: 3200, q: 2 });
     s.tone(t, 1900, { dur: 0.04, gain: 0.05, to: 1500 });
   },
+  // Pool: the cue tip striking the cue ball, and a ball thumping into a cushion.
+  cue: (s, t) => {
+    s.noise(t, { dur: 0.03, gain: 0.22, type: 'bandpass', freq: 1400, q: 1.5 });
+    s.tone(t, 700, { dur: 0.03, gain: 0.04, to: 500 });
+  },
+  cushion: (s, t) => {
+    s.noise(t, { dur: 0.07, gain: 0.2, type: 'lowpass', freq: 380, to: 150 });
+  },
   pocket: (s, t) => {
     s.noise(t, { dur: 0.16, gain: 0.32, type: 'lowpass', freq: 600, to: 180 });
     s.tone(t + 0.02, 110, { dur: 0.18, gain: 0.12, to: 70 });
