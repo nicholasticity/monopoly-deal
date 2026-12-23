@@ -836,15 +836,18 @@ export class Hud {
       let heading = null;
       let boxEl = null;
       let pushed = false;
+      // Where the game list was scrolled to when you opened Cards, to come back to.
+      let topScroll = 0;
       const show = (next, { fromPop = false, focus = false } = {}) => {
         const cardsOn = next === 'cards';
         // Into the card games the list slides in from the right; back out, from the left.
         if (top.hidden !== cardsOn || cardsView.hidden !== !cardsOn) {
           morph(boxEl, () => {
+            if (cardsOn && boxEl) topScroll = boxEl.scrollTop;
             top.hidden = cardsOn;
             cardsView.hidden = !cardsOn;
             if (heading) heading.textContent = cardsOn ? 'Cards' : 'What shall we play?';
-            if (boxEl) boxEl.scrollTop = 0;
+            if (boxEl) boxEl.scrollTop = cardsOn ? 0 : topScroll;
           }, cardsOn ? cardsView : top, cardsOn ? 1 : -1);
         }
         if (cardsOn) top.setAttribute('inert', '');
@@ -864,8 +867,7 @@ export class Hud {
             history.back();
           } else pushed = false;
         }
-        if (boxEl) boxEl.scrollTop = 0;
-        if (focus) (cardsOn ? back : cardsTile)?.focus();
+        if (focus) (cardsOn ? back : cardsTile)?.focus({ preventScroll: true });
       };
       const onPop = () => show(history.state?.mdHome === 'cards' ? 'cards' : 'top', { fromPop: true, focus: true });
       window.addEventListener('popstate', onPop);
