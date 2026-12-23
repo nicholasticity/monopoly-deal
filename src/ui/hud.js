@@ -690,8 +690,9 @@ export class Hud {
     });
   }
 
-  // The first screen: which game to play. Resolves its key.
-  showHome(current) {
+  // The first screen: which game to play. Resolves its key. back: on the way back from a
+  // game's start screen, which opens the card games' list if that game is one of them.
+  showHome(current, { back: fromGame = false } = {}) {
     return new Promise((resolve) => {
       this.closeAll();
       if (history.state?.mdHome === 'cards') {
@@ -795,6 +796,7 @@ export class Hud {
       const { close, box } = this.modal({ title: 'What shall we play?', body, cancelable: false });
       heading = box.querySelector('h2');
       boxEl = box;
+      if (fromGame && PLAYING_CARD_GAMES.has(current)) show('cards');
     });
   }
 
