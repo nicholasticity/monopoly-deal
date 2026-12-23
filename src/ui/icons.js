@@ -22,8 +22,13 @@ const PATHS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>',
 };
 
+// Nudges so each glyph's visual centre sits on the middle of its circle.
+const SHIFT = { sound: -0.9, soundOff: -0.75, leave: 0.5, music: 0.5, log: -0.25 };
+
 export function icon(name) {
-  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${PATHS[name] ?? ''}</svg>`;
+  const dx = SHIFT[name];
+  const paths = dx ? `<g transform="translate(${dx} 0)">${PATHS[name]}</g>` : PATHS[name] ?? '';
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
 }
 
 // An icon and a label, for a button whose text is set from code.

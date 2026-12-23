@@ -1064,8 +1064,9 @@ export class Hud {
   // Resolves when it's closed.
   overlay({ title, body, button = 'Got it', wide = false }) {
     return new Promise((resolve) => {
-      const ok = el('button', 'primary', button);
-      body.appendChild(ok);
+      // button: null leaves the X as the only way out (the rules).
+      const ok = button ? el('button', 'primary', button) : null;
+      if (ok) body.appendChild(ok);
       const prevCancel = this.cancelTop;
       const layer = el('div', 'modal-backdrop top');
       const box = el('div', `modal${wide ? ' wide' : ''}`);
@@ -1084,7 +1085,7 @@ export class Hud {
         this.cancelTop = prevCancel;
         resolve();
       };
-      ok.addEventListener('click', close);
+      ok?.addEventListener('click', close);
       layer.addEventListener('pointerdown', (e) => e.target === layer && close());
       this.cancelTop = close;
     });
@@ -1100,7 +1101,7 @@ export class Hud {
       body.appendChild(el('p', null, '<b>The fantasy deck</b>'));
       body.appendChild(fantasyGuide());
     }
-    this.overlay({ title: 'How to play', body, wide: true });
+    this.overlay({ title: 'How to play', body, wide: true, button: null });
   }
 }
 

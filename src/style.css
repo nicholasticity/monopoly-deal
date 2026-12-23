@@ -384,6 +384,7 @@ kbd {
   gap: 7px;
   padding: 7px 13px 7px 11px;
   border: 0;
+  justify-content: center;
   border-radius: 999px;
   background: transparent;
   box-shadow: none;
@@ -392,7 +393,7 @@ kbd {
 }
 .top-actions button.ghost:hover { background: var(--fill-hover); color: #fff; }
 .top-actions button.ghost:focus-visible { box-shadow: var(--ring); }
-.top-actions .ico { display: inline-flex; }
+.top-actions .ico { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 .top-actions .ico svg.i { width: 18px; height: 18px; }
 /* Desktop windows too narrow for every label: icons only. */
 @media (max-width: 1180px) {
@@ -1253,7 +1254,7 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
   #status { font-size: 0.86rem; padding: 5px 12px; min-width: 0; }
   .top-actions { gap: 1px; padding: 3px; }
   .top-actions button.ghost { padding: 7px; line-height: 1; }
-  .top-actions .ico { display: inline-flex; }
+  .top-actions .ico { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
   .top-actions .txt { display: none; }
   .badge { top: -5px; right: -5px; min-width: 16px; font-size: 0.62rem; }
   #log, #chat-dock, #chat-pops { top: 50px; }
