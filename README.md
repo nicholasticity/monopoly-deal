@@ -1,4 +1,7 @@
-# Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Doodle, Sudoku & Pool
+# Game Room
+
+Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Doodle, Sudoku and
+Pool: the site is called Game Room, and each game keeps its own name inside it.
 
 Nine games in one browser app, in plain JavaScript with no frameworks: **Monopoly Deal**,
 the trick-taking games **Call Bridge** and **Judgement**, the lowest-hand card game **Least

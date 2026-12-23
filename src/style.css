@@ -318,6 +318,7 @@ kbd {
 #topbar > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 6px; font-weight: 900; letter-spacing: 0.04em; }
 .logo { background: var(--red); color: #fff; padding: 3px 9px; border-radius: 5px; border: 2px solid #fff; font-size: 0.95rem; }
+.logo.room { background: #2a5d4f; letter-spacing: 0.06em; }
 .deal { color: #fff; font-size: 1.15rem; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
 #status {
   font-size: 1.05rem;

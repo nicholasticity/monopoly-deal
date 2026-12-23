@@ -77,7 +77,7 @@ process.on('uncaughtException', (e) => console.error('[server] uncaught error', 
 process.on('unhandledRejection', (e) => console.error('[server] unhandled rejection', e));
 
 server.listen(PORT, HOST, () => {
-  console.log(`Monopoly Deal server running on http://localhost:${PORT}`);
+  console.log(`Game Room server running on http://localhost:${PORT}`);
   for (const nets of Object.values(os.networkInterfaces())) {
     for (const net of nets || []) {
       if (net.family === 'IPv4' && !net.internal) console.log(`  on your network: http://${net.address}:${PORT}`);
