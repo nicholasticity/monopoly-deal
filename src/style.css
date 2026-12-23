@@ -2304,3 +2304,11 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
 .tile-doodle { display: block; width: 76px; height: 60px; padding: 4px; border-radius: 6px; background: #fff; }
 .tile-doodle svg { width: 100%; height: 100%; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .tile-fan .tile-doodle { position: absolute; left: 50%; top: 50%; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); transform: translate(-50%, -50%) rotate(-4deg); }
+
+/* Typing a guess on a phone: the bars and status make room for the drawing (doodle-view.js). */
+.dd-clock { position: absolute; display: grid; place-items: center; border-radius: 8px; background: var(--panel); border: 1px solid var(--panel-border); font-weight: 800; font-size: 0.86rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.dd-clock.low { background: rgba(200, 16, 46, 0.8); color: #fff; }
+.board.dd-typing .dd-feed { padding: 4px 8px; font-size: 0.8rem; }
+.board.dd-typing .dd-feed p { margin-bottom: 2px; }
+.board.dd-typing .dd-side { gap: 6px; }
+body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { visibility: hidden; }

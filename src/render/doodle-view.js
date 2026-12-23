@@ -130,6 +130,19 @@ export class DoodleView extends TableView {
     go.type = 'submit';
     this.formEl.prepend(this.input);
     this.sideEl.appendChild(this.formEl);
+    // Tapping Guess keeps the box focused, so a phone's keyboard stays up for the next try.
+    go.addEventListener('mousedown', (e) => {
+      if (document.activeElement === this.input) e.preventDefault();
+    });
+    // While a phone's keyboard is up, the table lays itself out in what's left of the
+    // screen (see typingBand).
+    this.input.addEventListener('focus', () => this.refit());
+    this.input.addEventListener('blur', () => this.refit());
+    const moved = () => (document.activeElement === this.input || this.geo?.typing) && this.refit();
+    globalThis.visualViewport?.addEventListener('resize', moved);
+    globalThis.visualViewport?.addEventListener('scroll', moved);
+    // The time left, beside the word while you type.
+    this.clockEl = div('dd-clock hidden', this.panelLayer);
     this.formEl.addEventListener('submit', (e) => {
       e.preventDefault();
       this.submitGuess();
@@ -164,6 +177,81 @@ export class DoodleView extends TableView {
     this.choices = choices;
     this.pickFn = fn;
     this.layout();
+  }
+
+  // ---------- typing ----------
+
+  // Lays the table out again on the next frame, straight into place.
+  refit() {
+    if (this.refitting) return;
+    this.refitting = true;
+    requestAnimationFrame(() => {
+      this.refitting = false;
+      if (this.root.hidden || !this.game) {
+        document.body.classList.remove('dd-typing');
+        return;
+      }
+      this.size = null;
+      this.resize();
+    });
+  }
+
+  // While you type a guess and a phone's keyboard covers part of the screen: the band
+  // (top and bottom, in the table's pixels) still showing, or null. Phones either slide
+  // the page up under the keyboard (the band is what the visual viewport shows) or
+  // shrink it (the table itself gets shorter than it was before you started typing).
+  typingBand() {
+    const { w, h } = this.size;
+    const typing = !!this.input && document.activeElement === this.input && this.canGuess;
+    if (!typing) {
+      this.tall = { w, h };
+      return null;
+    }
+    const vv = globalThis.visualViewport;
+    let y0 = 0;
+    let y1 = h;
+    if (vv && Math.abs((vv.scale ?? 1) - 1) < 0.05) {
+      const top = this.container.getBoundingClientRect().top;
+      y0 = clamp(vv.offsetTop - top, 0, h);
+      y1 = clamp(vv.offsetTop - top + vv.height, y0, h);
+    }
+    const shrunk = this.tall?.w === w && h < this.tall.h - 80;
+    if (y1 - y0 > h - 80 && !shrunk) return null;
+    return { y0, y1 };
+  }
+
+  // Typing on a phone: the bars and the status line go, and the word, the drawing, the
+  // last few guesses and your box fill the band the keyboard leaves. The drawing sits
+  // over the guesses, or beside them when that leaves it bigger (phones on their side).
+  fitTyping(band, x0, W, gap, wordH, formH) {
+    const y0 = band.y0 + 6;
+    const H = band.y1 - 6 - y0;
+    const feedH = 46;
+    const clockW = 58;
+    const ratio = WIDTH / HEIGHT;
+    const stackW = Math.max(80, Math.min(W, (H - wordH - gap - feedH - gap - formH - gap) * ratio));
+    const sideW = clamp(W * 0.36, 170, 300);
+    const besideW = Math.max(80, Math.min(W - sideW - gap, (H - wordH - gap) * ratio));
+    // The word and the clock run across the top, over the drawing and the guesses both.
+    let paper;
+    let side;
+    let row;
+    if (besideW > stackW * 1.15) {
+      const total = besideW + gap + sideW;
+      const px = x0 + (W - total) / 2;
+      paper = { x: px, y: y0 + wordH + gap, w: besideW, h: besideW / ratio };
+      side = { x: px + besideW + gap, y: paper.y, w: sideW, h: y0 + H - paper.y };
+      row = { x: px, w: total };
+    } else {
+      const px = x0 + (W - stackW) / 2;
+      paper = { x: px, y: y0 + wordH + gap, w: stackW, h: stackW / ratio };
+      const sy = paper.y + paper.h + gap;
+      side = { x: x0, y: sy, w: W, h: Math.max(formH, y0 + H - sy) };
+      row = { x: x0, w: W };
+    }
+    const word = { x: row.x, y: y0, w: row.w - clockW - 6, h: wordH };
+    const clockBox = { x: row.x + row.w - clockW, y: y0, w: clockW, h: wordH };
+    return { paper, side, word, clockBox };
   }
 
   // ---------- guessing ----------
@@ -288,7 +376,9 @@ export class DoodleView extends TableView {
     this.choices = this.pickFn = null;
     this.inkKey = this.feedKey = this.wordKey = '';
     super.detach();
-    for (const e of [this.wordEl, this.paperEl, this.toolsEl, this.sideEl]) e.classList.add('hidden');
+    for (const e of [this.wordEl, this.paperEl, this.toolsEl, this.sideEl, this.clockEl]) e.classList.add('hidden');
+    this.input.blur();
+    document.body.classList.remove('dd-typing');
   }
 
   // ---------- geometry ----------
@@ -332,15 +422,22 @@ export class DoodleView extends TableView {
     const toolsW = small ? 12 * 27 + 5 * 33 : 12 * 31 + 5 * 37;
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
+    const band = this.typingBand();
 
     let paper;
     let side;
     let tools;
     let me;
-    const wide = !portrait && w >= 760;
+    let clockBox = null;
+    let typingWord = null;
+    const wide = !band && !portrait && w >= 760;
     const rowsFor = (width) => Math.max(1, Math.ceil(toolsW / Math.max(1, width)));
     const toolsH = (rows) => rows * btn + (rows - 1) * 5 + 8;
-    if (wide) {
+    if (band) {
+      ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
+      tools = { x: x0, y: side.y, w: W, h: 0 };
+      me = { x: x0, y: -head - 20, w: W, h: head };
+    } else if (wide) {
       const sideW = clamp(W * 0.28, 220, 320);
       const areaW = W - sideW - gap;
       const room = bottom - areaTop - wordH - gap - toolsH(rowsFor(areaW)) - gap;
@@ -369,19 +466,21 @@ export class DoodleView extends TableView {
       side = { x: x0, y: sy, w: W, h: Math.max(feedMin + formH, end - sy) };
       me = { x: x0, y: meY, w: W, h: head };
     }
-    const word = { x: paper.x, y: areaTop, w: paper.w, h: wordH };
+    const word = typingWord ?? { x: paper.x, y: areaTop, w: paper.w, h: wordH };
     // The HUD puts the status line just above `hand`: on tall screens, between the canvas
-    // and the guesses.
-    const handTop = wide ? bottom : side.y;
+    // and the guesses (hidden while you type).
+    const handTop = band ? band.y1 : wide ? bottom : side.y;
     const hand = { x0, x1: x0 + W, top: handTop, h: h - handTop, cw: 0, visible: h - handTop };
     const spot = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, wide, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, dock: h - me.y, deck: spot, discard: spot, formH };
+    this.geo = { portrait, wide, typing: !!band, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
+    document.body.classList.toggle('dd-typing', !!band);
     this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
     this.root.style.setProperty('--side', '0px');
     this.root.classList.toggle('small', small);
     this.root.classList.toggle('dd-wide', wide);
+    this.root.classList.toggle('dd-typing', !!band);
     this.root.classList.remove('bars');
     this.sizeCanvas();
   }
@@ -423,6 +522,8 @@ export class DoodleView extends TableView {
       this.gotSeen = false;
     }
     if (!this.canDraw && this.pen) this.penUp();
+    // Got it, or the turn's over: the table goes back to normal.
+    if (this.geo?.typing && !this.canGuess) this.refit();
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutWord(state);
     this.layoutPaper(state);
@@ -441,6 +542,7 @@ export class DoodleView extends TableView {
     const panel = this.panels[i];
     const { state } = this.game;
     setBox(panel.el, r);
+    panel.el.classList.toggle('hidden', !!this.geo.typing);
     const mine = zi === 0;
     panel.el.classList.toggle('me', mine);
     panel.el.classList.toggle('active', state.drawer === p.id && (state.phase === 'draw' || state.phase === 'pick'));
@@ -557,7 +659,7 @@ export class DoodleView extends TableView {
     this.formEl.querySelector('button').disabled = !can;
     this.input.placeholder = this.me?.guessed ? 'You got it!' : state.phase === 'pick' ? 'Get ready…' : 'Type your guess';
     const feed = state.feed.filter((f) => f.kind !== 'close' || f.to === this.seat);
-    const key = feed.map((f) => f.no).join(',');
+    const key = `${feed.map((f) => f.no).join(',')}:${Math.round(g.h)}`;
     if (key === this.feedKey) return;
     this.feedKey = key;
     const mine = (id) => id === this.seat && !!state.players[id]?.isHuman;
@@ -581,15 +683,19 @@ export class DoodleView extends TableView {
 
   // The time left, in your bar; it turns red near the end.
   layoutClock() {
-    const el = this.panels[this.seat]?.clockEl;
-    if (!el) return;
     const { state } = this.game;
     const live = (state.phase === 'draw' || state.phase === 'pick') && state.endsAt;
     const left = live ? Math.max(0, state.endsAt - Date.now()) : 0;
     const text = live ? `⏱ ${clock(left)}` : '';
-    if (el.textContent !== text) el.textContent = text;
-    el.classList.toggle('hidden', !live);
-    el.classList.toggle('low', live && left <= 15_000);
+    const typing = !!this.geo?.clock;
+    if (typing) setBox(this.clockEl, this.geo.clock);
+    for (const el of [this.panels[this.seat]?.clockEl, this.clockEl]) {
+      if (!el) continue;
+      const on = live && (el === this.clockEl) === typing;
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('hidden', !on);
+      el.classList.toggle('low', on && left <= 15_000);
+    }
   }
 }
 
