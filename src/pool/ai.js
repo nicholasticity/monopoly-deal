@@ -3,21 +3,26 @@
 // line to the pocket), keeps the clear, not too thin ones, plays the best few out with
 // the real physics and takes the one that turns out best. Then it adds a little aiming
 // error, so bots miss like people do. With ball in hand it puts the cue ball behind an
-// easy pot. How good it is depends on its level: an easy bot weighs fewer shots and
-// aims worse; a hard one aims better, tries follow and draw, and thinks about where the
-// cue ball stops (an easy next pot for itself, nothing easy left for the other side).
+// easy pot. With no good pot it plays safe: it touches a legal ball and leaves the
+// other side as little as it can (all but the easiest bots). How good it is depends on
+// its level: an easy bot weighs fewer shots, aims worse and never plays safe; a hard
+// one aims better, tries follow and draw, and thinks about where the cue ball stops
+// (an easy next pot for itself, nothing easy left for the other side).
 import { simulate, POCKETS, R, LENGTH, WIDTH, ROLL, DAMP, MAX_SPEED } from './physics.js';
 import { targets, judgeShot, canPlace, teamOf, HEAD_STRING, FOOT_SPOT, EIGHT } from './rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Each level: how far off its aim may be, in radians (one standard deviation), how
 // many pots it plays out (each at two strengths), the spins it tries, and whether it
-// plays for position.
+// plays for position and safe.
 export const BOT_LEVELS = {
-  easy: { name: 'Easy', aim: 0.025, tries: 3, spins: [0], position: false },
-  normal: { name: 'Normal', aim: 0.012, tries: 6, spins: [0], position: false },
-  hard: { name: 'Hard', aim: 0.006, tries: 6, spins: [0, 0.6, -0.6], position: true },
+  easy: { name: 'Easy', aim: 0.03, tries: 3, spins: [0], position: false, safety: false },
+  normal: { name: 'Normal', aim: 0.016, tries: 6, spins: [0], position: false, safety: true },
+  hard: { name: 'Hard', aim: 0.008, tries: 6, spins: [0, 0.6, -0.6], position: true, safety: true },
 };
+// A pot is worth trying (rather than a safety) when it plays out as a pot this often:
+// the sims are exact, the bot's aim isn't, so a pot that only just drops is a gamble.
+const SAFE_IF_BELOW = 40;
 export const DEFAULT_BOT_LEVEL = 'normal';
 const levelOf = (key) => BOT_LEVELS[key] ?? BOT_LEVELS[DEFAULT_BOT_LEVEL];
 
@@ -95,7 +100,7 @@ function potPower(c) {
 // What a shot is worth to `team`: winning or losing, a foul, carrying on. Playing for
 // position, also how easy its next pot is if it carries on, or how easy the other
 // side's is if not.
-function value(balls, shot, groups, team, brk, position) {
+function value(balls, shot, groups, team, brk, position, safety = false) {
   const r = simulate(balls, shot.dx, shot.dy, shot.power, { spin: shot.spin });
   const j = judgeShot({ before: balls, events: r.events, groups, team, brk });
   if (j.win) return 1000;
@@ -112,7 +117,7 @@ function value(balls, shot, groups, team, brk, position) {
     const next = j.again ? targets(after, mine) : targets(after, theirs);
     const best = pots(after, cueAt, next)[0];
     const ease = best ? Math.min(1, best.score * 4) : 0;
-    v += j.again ? 30 * ease : -20 * ease;
+    v += j.again ? 30 * ease : (safety ? -45 : -20) * ease;
   }
   return v;
 }
@@ -136,14 +141,6 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
       tries.push({ ...c, power, spin }, { ...c, power: Math.min(1, power * 1.35), spin });
     }
   }
-  // Nothing to pot: hit a legal ball softly and get it to a cushion.
-  if (!tries.length || tries.every((t) => t.score < 0.02)) {
-    for (const id of legal) {
-      const b = balls.find((x) => x.id === id);
-      if (!clear(balls, from, b, [0, id])) continue;
-      for (const power of [0.22, 0.4]) tries.push({ dx: b.x - from.x, dy: b.y - from.y, power, spin: { x: 0, y: 0 } });
-    }
-  }
   let best = null;
   let bestValue = -Infinity;
   for (const t of tries) {
@@ -151,6 +148,35 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
     if (v > bestValue) {
       best = t;
       bestValue = v;
+    }
+  }
+  // No pot worth the risk: a safety. Touch a legal ball (full, or cut either way) at a
+  // few strengths and pick what leaves the other side the hardest shot; with nothing
+  // better, a soft hit that gets a ball to a cushion. A hard pot that plays out well
+  // still wins, being worth more than any safety.
+  if (bestValue < SAFE_IF_BELOW) {
+    const near = legal
+      .map((id) => balls.find((x) => x.id === id))
+      .filter((b) => clear(balls, from, b, [0, b.id]))
+      .sort((a, b) => len(sub(a, from)) - len(sub(b, from)))
+      .slice(0, lv.safety ? 4 : 7);
+    const safe = [];
+    for (const b of near) {
+      const to = sub(b, from);
+      const d = len(to);
+      const u = unit(to);
+      // Full on, and cut about a third and two thirds of the ball either side.
+      for (const off of lv.safety ? [0, -0.7, 0.7, -1.4, 1.4] : [0]) {
+        const aim = { x: b.x - u.y * off * R - from.x, y: b.y + u.x * off * R - from.y };
+        for (const power of lv.safety ? [0.12, 0.2, 0.32] : [0.22, 0.4]) safe.push({ dx: aim.x, dy: aim.y, power: power * Math.min(1.6, 0.7 + d), spin: { x: 0, y: 0 } });
+      }
+    }
+    for (const t of safe) {
+      const v = value(balls, t, state.groups, team, brk, lv.safety, lv.safety);
+      if (v > bestValue) {
+        best = t;
+        bestValue = v;
+      }
     }
   }
   // Still nothing: any direction at all that touches a legal ball.

@@ -18,21 +18,40 @@
 // v; side spin is s, the surface speed of its spin about the vertical: it wears off on
 // the cloth and the cushion grips it.
 
-export const LENGTH = 2.54; // a 9-foot table's playing surface
-export const WIDTH = 1.27;
+export const LENGTH = 1.98; // a 7-foot (bar) table's playing surface: the balls look
+export const WIDTH = 0.99; // bigger on a phone than on a 9-foot one
 export const R = 0.028575; // ball radius (2¼" balls)
 
 // Pockets: the four corners and the middle of each long rail. A ball whose centre
 // comes within `r` of a pocket drops.
-// Corner mouths are a little over two balls wide, the sides a little less.
 export const POCKETS = [
-  { x: 0, y: 0, r: 0.064 },
-  { x: LENGTH / 2, y: -0.012, r: 0.056 },
-  { x: LENGTH, y: 0, r: 0.064 },
-  { x: 0, y: WIDTH, r: 0.064 },
-  { x: LENGTH / 2, y: WIDTH + 0.012, r: 0.056 },
-  { x: LENGTH, y: WIDTH, r: 0.064 },
+  { x: 0, y: 0, r: 0.06 },
+  { x: LENGTH / 2, y: -0.02, r: 0.045 },
+  { x: LENGTH, y: 0, r: 0.06 },
+  { x: 0, y: WIDTH, r: 0.06 },
+  { x: LENGTH / 2, y: WIDTH + 0.02, r: 0.045 },
+  { x: LENGTH, y: WIDTH, r: 0.06 },
 ];
+// The pockets' jaws: the cushion stops a little way from each pocket, and its end (the
+// nose, rounded, NOSE across) is what a ball rattles off when it doesn't go in clean.
+// CORNER_JAW: how far along each rail from a corner the cushion ends; SIDE_JAW: either
+// side of a middle pocket. Between the jaws there's no cushion: the pocket's mouth.
+export const CORNER_JAW = 0.08;
+export const SIDE_JAW = 0.065;
+export const NOSE = 0.006;
+export const JAWS = [
+  ...[[0, 0], [LENGTH, 0], [0, WIDTH], [LENGTH, WIDTH]].flatMap(([cx, cy]) => {
+    const sx = cx ? -1 : 1;
+    const sy = cy ? -1 : 1;
+    // On the end rail and on the long rail, just outside the cushion's line.
+    return [{ x: cx + sx * CORNER_JAW, y: cy - sy * NOSE }, { x: cx - sx * NOSE, y: cy + sy * CORNER_JAW }];
+  }),
+  ...[0, WIDTH].flatMap((cy) => [-1, 1].map((k) => ({ x: LENGTH / 2 + k * SIDE_JAW, y: cy ? cy + NOSE : -NOSE }))),
+];
+// Whether the cushion along a long rail (x) or an end rail (y) is there, or that's a
+// pocket's mouth.
+const longCushion = (x) => x > CORNER_JAW && x < LENGTH - CORNER_JAW && (x < LENGTH / 2 - SIDE_JAW || x > LENGTH / 2 + SIDE_JAW);
+const endCushion = (y) => y > CORNER_JAW && y < WIDTH - CORNER_JAW;
 
 // How long the cue takes to swing round, draw back and strike before a shot plays out
 // (ms): the view draws it, and the engine waits for it.
@@ -149,13 +168,24 @@ export function simulate(balls, dx, dy, power, { record = 0, spin = null, maxTim
     }
     if (!moving) break;
     // Pockets first, so a ball heading into one drops rather than bouncing off its jaws.
+    // A ball that got right past a mouth's line (into the wood) has gone in too.
     for (const b of live) {
       if (b.potted) continue;
+      const out = b.x < -R / 2 || b.x > LENGTH + R / 2 || b.y < -R / 2 || b.y > WIDTH + R / 2;
+      let nearest = 0;
+      let nearD = Infinity;
       for (let p = 0; p < POCKETS.length; p++) {
         const q = POCKETS[p];
         const ex = b.x - q.x;
         const ey = b.y - q.y;
-        if (ex * ex + ey * ey < q.r * q.r) {
+        const d2 = ex * ex + ey * ey;
+        if (d2 < nearD) [nearest, nearD] = [p, d2];
+      }
+      for (let p = 0; p < POCKETS.length; p++) {
+        const q = POCKETS[p];
+        const ex = b.x - q.x;
+        const ey = b.y - q.y;
+        if (ex * ex + ey * ey < q.r * q.r || (out && p === nearest)) {
           b.potted = true;
           b.vx = b.vy = b.wx = b.wy = b.s = 0;
           events.pocketed.push({ id: b.id, pocket: p });
@@ -238,10 +268,42 @@ export function simulate(balls, dx, dy, power, { record = 0, spin = null, maxTim
         bounced = true;
         into = vin > into ? vin : into;
       };
-      if (b.x < R) { b.x = R; if (b.vx < 0) offX(-1); }
-      else if (b.x > LENGTH - R) { b.x = LENGTH - R; if (b.vx > 0) offX(1); }
-      if (b.y < R) { b.y = R; if (b.vy < 0) offY(-1); }
-      else if (b.y > WIDTH - R) { b.y = WIDTH - R; if (b.vy > 0) offY(1); }
+      if (endCushion(b.y)) {
+        if (b.x < R) { b.x = R; if (b.vx < 0) offX(-1); }
+        else if (b.x > LENGTH - R) { b.x = LENGTH - R; if (b.vx > 0) offX(1); }
+      }
+      if (longCushion(b.x)) {
+        if (b.y < R) { b.y = R; if (b.vy < 0) offY(-1); }
+        else if (b.y > WIDTH - R) { b.y = WIDTH - R; if (b.vy > 0) offY(1); }
+      }
+      // The jaws' noses, near the mouths: off one like off a cushion, along the line
+      // from the nose to the ball.
+      if (b.x < CORNER_JAW + R + NOSE || b.x > LENGTH - CORNER_JAW - R - NOSE || b.y < CORNER_JAW + R + NOSE || b.y > WIDTH - CORNER_JAW - R - NOSE || (b.x > LENGTH / 2 - SIDE_JAW - R - NOSE && b.x < LENGTH / 2 + SIDE_JAW + R + NOSE)) {
+        for (const j of JAWS) {
+          const ex = b.x - j.x;
+          const ey = b.y - j.y;
+          const d2 = ex * ex + ey * ey;
+          const reach = R + NOSE;
+          if (d2 >= reach * reach) continue;
+          const d = Math.sqrt(d2) || 1e-9;
+          const nx = ex / d;
+          const ny = ey / d;
+          b.x = j.x + nx * reach;
+          b.y = j.y + ny * reach;
+          const vn = b.vx * nx + b.vy * ny;
+          if (vn < 0) {
+            b.vx -= (1 + RAIL_E) * vn * nx;
+            b.vy -= (1 + RAIL_E) * vn * ny;
+            const wn = b.wx * nx + b.wy * ny;
+            if (wn < 0) {
+              b.wx -= (1 + RAIL_ROLL_IN) * wn * nx;
+              b.wy -= (1 + RAIL_ROLL_IN) * wn * ny;
+            }
+            bounced = true;
+            into = -vn > into ? -vn : into;
+          }
+        }
+      }
       if (bounced && events.first != null) events.rail = true;
       if (bounced) events.cushions.push({ t, speed: into });
     }

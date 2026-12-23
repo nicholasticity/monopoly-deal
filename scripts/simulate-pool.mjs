@@ -4,7 +4,7 @@
 // Usage: node scripts/simulate-pool.mjs [games=40]
 import { PoolGame } from '../src/pool/engine.js';
 import { PoolAI } from '../src/pool/ai.js';
-import { simulate } from '../src/pool/physics.js';
+import { simulate, WIDTH } from '../src/pool/physics.js';
 import * as R from '../src/pool/rules.js';
 
 const fail = (msg) => {
@@ -53,15 +53,15 @@ if (JSON.stringify(s1.balls) !== JSON.stringify(s2.balls)) fail('the same shot e
 // Spin: draw brings the cue ball back after a full hit, follow carries it on, and side
 // spin kicks it sideways off a cushion (right spin to the shooter's right).
 {
-  const two = [{ id: 0, x: 0.8, y: 0.635 }, { id: 1, x: 1.3, y: 0.635 }];
+  const two = [{ id: 0, x: 0.5, y: WIDTH / 2 }, { id: 1, x: 1.0, y: WIDTH / 2 }];
   const draw = simulate(two, 1, 0, 0.35, { spin: { x: 0, y: -1 } }).balls[0].x;
   const stun = simulate(two, 1, 0, 0.35).balls[0].x;
   const follow = simulate(two, 1, 0, 0.35, { spin: { x: 0, y: 0.5 } }).balls[0].x;
-  if (!(draw < 0.8 && follow > stun)) fail(`spin: draw ${draw}, centre ${stun}, follow ${follow}`);
-  const one = [{ id: 0, x: 1.5, y: 0.635 }];
+  if (!(draw < 0.5 && follow > stun)) fail(`spin: draw ${draw}, centre ${stun}, follow ${follow}`);
+  const one = [{ id: 0, x: 1.2, y: WIDTH / 2 }];
   const right = simulate(one, 1, 0, 0.3, { spin: { x: 1, y: 0 } }).balls[0].y;
   const left = simulate(one, 1, 0, 0.3, { spin: { x: -1, y: 0 } }).balls[0].y;
-  if (!(right > 0.7 && left < 0.57)) fail(`side spin: right ${right}, left ${left}`);
+  if (!(right > WIDTH / 2 + 0.05 && left < WIDTH / 2 - 0.05)) fail(`side spin: right ${right}, left ${left}`);
 }
 
 const games = Number(process.argv[2] || 40);

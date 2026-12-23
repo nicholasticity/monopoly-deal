@@ -15,15 +15,13 @@ import { canPlace, targets, GROUPS, EIGHT, HEAD_SPOT, HEAD_STRING, FOOT_SPOT, te
 import { sound } from '../ui/sound.js';
 
 // Wood and cushion round the playing surface, in metres.
-const RAIL = 0.11;
+const RAIL = 0.09;
 // Steps of the physics per recorded frame (the physics runs at 500 steps a second);
 // the replay draws between frames, so this only needs to be fine enough for curves.
 const FRAME_STEPS = 4;
 // How long a potted ball takes to sink into its pocket (s).
 const SINK = 0.18;
-// A ball's own features (its axes): the number spots on z (both ends), and a stripe
-// ball's band round y.
-const SPOT = 0.88;
+// A stripe ball's band round its own y axis (it turns as the ball rolls).
 const BAND = 0.52;
 // The light, from the top left (screen space, unit length), and the highlight halfway
 // between it and the eye.
@@ -542,8 +540,8 @@ export class PoolView extends TableView {
     const portrait = ins.portrait;
     const n = this.game?.state.players.length ?? 2;
     const small = w < 700 || h < 540;
-    const pad = small ? 8 : 14;
-    const gap = small ? 6 : 12;
+    const pad = small ? 6 : 14;
+    const gap = small ? 5 : 12;
     const W = w - 2 * pad;
     const cardH = small ? 58 : 66;
     const vsW = small ? 30 : 56;
@@ -551,7 +549,8 @@ export class PoolView extends TableView {
     const top = ins.top + 6;
     const cardsX = pad + (W - (2 * cardW + vsW + 2 * gap)) / 2;
     const cards = { x: cardsX, y: top, w: 2 * cardW + vsW + 2 * gap, h: cardH, cardW, vsW, gap };
-    const side = small ? 34 : 46;
+    // Slim controls on a phone, so the table (and its balls) gets the width.
+    const side = small ? 30 : 46;
     const hintH = small ? 18 : 22;
     const areaTop = top + cardH + gap;
     // Tall screens keep the status row clear at the bottom (ins.bottom).
@@ -909,30 +908,35 @@ export class PoolView extends TableView {
     ctx.fill();
   }
 
-  // A ball, as a lit sphere turned however it has rolled (its number spots and stripe
-  // turn with it), and its number on whichever spot faces up. Sinking: smaller, fainter.
+  // A ball, as a lit sphere turned however it has rolled (a stripe's band turns with
+  // it), and its number on a white disc in the middle, upright and as big as the ball
+  // allows, so it reads at a glance on a phone. Sinking: smaller, fainter.
   drawBall(ctx, b, s) {
     const p = this.toScreen(b.x, b.y);
     const r = R * s * (1 - 0.45 * (b.sink ?? 0));
     const dpr = this.canvas.width / this.geo.table.w;
     const size = Math.max(4, Math.ceil(2 * r * dpr));
-    const m = this.spins.get(b.id) ?? IDENTITY;
+    const m = b.id >= 9 ? this.spins.get(b.id) ?? IDENTITY : IDENTITY;
     ctx.save();
     ctx.globalAlpha = 1 - 0.75 * (b.sink ?? 0);
     ctx.drawImage(this.paintBall(b.id, size, m), p.x - r, p.y - r, 2 * r, 2 * r);
-    if (b.id && r > 5) {
-      // The spot facing up (z > 0 of the two), seen from above.
-      const sign = m[8] >= 0 ? 1 : -1;
-      const up = sign * m[8];
-      if (up > 0.3) {
-        const o = this.toScreenDir(sign * m[2], sign * m[5]);
-        ctx.globalAlpha *= Math.min(1, (up - 0.3) / 0.3);
-        ctx.fillStyle = '#111';
-        ctx.font = `800 ${Math.max(5, r * 0.6 * Math.sqrt(up))}px "Segoe UI", Arial, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(b.id), p.x + o.x * r, p.y + o.y * r + r * 0.04);
-      }
+    if (b.id && r > 3) {
+      const disc = r * 0.58;
+      ctx.fillStyle = '#fbf8ef';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, disc, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.font = `800 ${Math.max(6, r * 0.82)}px "Segoe UI", Roboto, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const text = String(b.id);
+      // Two digits squeezed to fit the disc.
+      const w = ctx.measureText(text).width;
+      const fit = Math.min(1, (disc * 1.75) / w);
+      ctx.translate(p.x, p.y + r * 0.04);
+      ctx.scale(fit, 1);
+      ctx.fillText(text, 0, 0);
     }
     ctx.restore();
   }
@@ -974,9 +978,7 @@ export class PoolView extends TableView {
         const tx = portrait ? -Y : X;
         const ty = portrait ? X : Y;
         const qy = m[1] * tx + m[4] * ty + m[7] * Z;
-        const qz = m[2] * tx + m[5] * ty + m[8] * Z;
-        const spot = qz > SPOT || qz < -SPOT;
-        const base = id === 0 || spot ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
+        const base = id === 0 ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
         const diffuse = Math.max(0, X * LIGHT[0] + Y * LIGHT[1] + Z * LIGHT[2]);
         const h = Math.max(0, X * HALF[0] + Y * HALF[1] + Z * HALF[2]);
         const spec = h ** 48 * 0.8 + h ** 8 * 0.12;
