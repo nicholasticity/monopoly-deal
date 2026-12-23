@@ -2311,4 +2311,9 @@ button.small { padding: 4px 10px; font-size: 0.82rem; }
 .board.dd-typing .dd-feed { padding: 4px 8px; font-size: 0.8rem; }
 .board.dd-typing .dd-feed p { margin-bottom: 2px; }
 .board.dd-typing .dd-side { gap: 6px; }
-body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { visibility: hidden; }
+/* Into and out of typing: these glide and fade (GLIDE_MS in doodle-view.js). */
+.board.doodle.glide :is(.dd-paper, .dd-word, .dd-side, .dd-clock) { transition: left 0.28s ease, top 0.28s ease, width 0.28s ease, height 0.28s ease, opacity 0.2s; }
+.board.doodle .seat-panel.dd-off, .dd-clock.dd-off { opacity: 0; pointer-events: none; }
+.dd-clock { transition: opacity 0.2s; }
+#hud.doodle #topbar, #hud.doodle #status { transition: opacity 0.2s; }
+body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { opacity: 0; pointer-events: none; }

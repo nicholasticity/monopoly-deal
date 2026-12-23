@@ -18,6 +18,14 @@ const BAR_MAX = 260;
 const FLUSH_MS = 160;
 // Fewest canvas units between two points of a stroke (the rest are dropped).
 const MIN_STEP = 3;
+// How long the table goes on expecting a phone's keyboard after you tap the box, while
+// none shows up yet (ms), and how long the move into or out of typing takes (keep in
+// sync with style.css).
+const GUESS_MS = 900;
+const GLIDE_MS = 280;
+const TOUCH = globalThis.matchMedia?.('(pointer: coarse)');
+// Where the keyboard's height on this screen is kept between visits.
+const KEYBOARD_KEY = 'md-keyboard';
 
 const colorOf = (i) => AVATARS[i % AVATARS.length];
 const clock = (ms) => {
@@ -136,7 +144,16 @@ export class DoodleView extends TableView {
     });
     // While a phone's keyboard is up, the table lays itself out in what's left of the
     // screen (see typingBand).
-    this.input.addEventListener('focus', () => this.refit());
+    // On a phone the table moves as soon as you tap the box, before the keyboard is up,
+    // so the page doesn't slide and then the table move again.
+    const tapped = () => {
+      this.tappedAt = Date.now();
+      this.refit();
+      clearTimeout(this.guessTimer);
+      this.guessTimer = setTimeout(() => this.refit(), GUESS_MS + 50);
+    };
+    this.input.addEventListener('focus', tapped);
+    this.input.addEventListener('click', tapped);
     this.input.addEventListener('blur', () => this.refit());
     const moved = () => (document.activeElement === this.input || this.geo?.typing) && this.refit();
     globalThis.visualViewport?.addEventListener('resize', moved);
@@ -181,7 +198,8 @@ export class DoodleView extends TableView {
 
   // ---------- typing ----------
 
-  // Lays the table out again on the next frame, straight into place.
+  // Lays the table out again on the next frame; the word, the drawing and the guesses
+  // glide to their new places, and the bars fade.
   refit() {
     if (this.refitting) return;
     this.refitting = true;
@@ -191,9 +209,19 @@ export class DoodleView extends TableView {
         document.body.classList.remove('dd-typing');
         return;
       }
-      this.size = null;
+      this.root.classList.add('glide');
+      clearTimeout(this.glideTimer);
+      this.glideTimer = setTimeout(() => this.root.classList.remove('glide'), GLIDE_MS + 60);
+      this.gliding = true;
       this.resize();
+      this.gliding = false;
     });
+  }
+
+  // A new size snaps everything into place, except while gliding.
+  snap(fn) {
+    if (this.gliding) fn();
+    else super.snap(fn);
   }
 
   // While you type a guess and a phone's keyboard covers part of the screen: the band
@@ -216,8 +244,33 @@ export class DoodleView extends TableView {
       y1 = clamp(vv.offsetTop - top + vv.height, y0, h);
     }
     const shrunk = this.tall?.w === w && h < this.tall.h - 80;
-    if (y1 - y0 > h - 80 && !shrunk) return null;
-    return { y0, y1 };
+    if (y1 - y0 <= h - 80 || shrunk) {
+      // The keyboard is up: remember how tall it was on this screen, for next time.
+      const kb = shrunk ? this.tall.h - h : h - (y1 - y0);
+      const at = shrunk ? this.tall : { w, h };
+      if (this.keyboard?.kb !== kb) {
+        this.keyboard = { w: at.w, h: at.h, kb };
+        try {
+          localStorage.setItem(KEYBOARD_KEY, JSON.stringify(this.keyboard));
+        } catch {}
+      }
+      return { y0, y1 };
+    }
+    // Just tapped on a phone, keyboard not up yet: make room for one about as tall as
+    // last time (or a guess), so it only has to settle once it's there.
+    if (TOUCH?.matches && Date.now() - (this.tappedAt ?? 0) < GUESS_MS) {
+      if (this.keyboard === undefined) {
+        try {
+          this.keyboard = JSON.parse(localStorage.getItem(KEYBOARD_KEY));
+        } catch {
+          this.keyboard = null;
+        }
+      }
+      const k = this.keyboard;
+      const guess = k?.w === w && k?.h === h ? k.kb : Math.round(h * (h > w ? 0.45 : 0.55));
+      return { y0, y1: Math.max(y0 + 160, y1 - guess) };
+    }
+    return null;
   }
 
   // Typing on a phone: the bars and the status line go, and the word, the drawing, the
@@ -436,7 +489,7 @@ export class DoodleView extends TableView {
     if (band) {
       ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
       tools = { x: x0, y: side.y, w: W, h: 0 };
-      me = { x: x0, y: -head - 20, w: W, h: head };
+      me = { x: x0, y: meY, w: W, h: head };
     } else if (wide) {
       const sideW = clamp(W * 0.28, 220, 320);
       const areaW = W - sideW - gap;
@@ -542,7 +595,7 @@ export class DoodleView extends TableView {
     const panel = this.panels[i];
     const { state } = this.game;
     setBox(panel.el, r);
-    panel.el.classList.toggle('hidden', !!this.geo.typing);
+    panel.el.classList.toggle('dd-off', !!this.geo.typing);
     const mine = zi === 0;
     panel.el.classList.toggle('me', mine);
     panel.el.classList.toggle('active', state.drawer === p.id && (state.phase === 'draw' || state.phase === 'pick'));
@@ -691,11 +744,14 @@ export class DoodleView extends TableView {
     if (typing) setBox(this.clockEl, this.geo.clock);
     for (const el of [this.panels[this.seat]?.clockEl, this.clockEl]) {
       if (!el) continue;
-      const on = live && (el === this.clockEl) === typing;
       if (el.textContent !== text) el.textContent = text;
-      el.classList.toggle('hidden', !on);
-      el.classList.toggle('low', on && left <= 15_000);
+      el.classList.toggle('low', live && left <= 15_000);
     }
+    const mine = this.panels[this.seat]?.clockEl;
+    mine?.classList.toggle('hidden', !live);
+    // The clock beside the word fades in and out with typing.
+    this.clockEl.classList.toggle('hidden', !live || (!typing && !this.clockEl.style.left));
+    this.clockEl.classList.toggle('dd-off', !typing);
   }
 }
 
