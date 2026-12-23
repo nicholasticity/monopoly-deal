@@ -65,9 +65,7 @@ While you play:
   and skip, for everyone; the volume, mute and "Music off for me" are only yours. It plays
   as sound only. 🎵 opens a small card you can drag anywhere (play, skip, a volume slider,
   the queue and adding songs); ▼ puts it away completely while the music plays on, and the
-  🎵 button stays lit. While a song plays, a **🎙️ Hold to talk** button floats above your
-  hand: hold it and the music goes down for everyone in the room, so you can be heard; let
-  go and it comes back (it says who's talking). See [Music](#music).
+  🎵 button stays lit. See [Music](#music).
 - Each decision has a time limit: 90 s per play on your turn, 45 s to pay or discard and
   30 s for a Just Say No. In Call Bridge you have 2 minutes to call trumps or bid, and 90 s to
   play a card (in Judgement, the same to bid or play; in Least Count, 45 s to throw or call Show; in
@@ -398,7 +396,7 @@ Draw a secret word while everyone else races to guess it, then pass the pen on.
   draws three times with up to three players, twice with four or five, and once with more.
   The most points wins; a tie is a shared win.
 
-Bots draw too: about 50 of the 250 words have a doodle the bots can draw, stroke by stroke
+Bots draw too: about 50 of the 1,000 or so words have a doodle the bots can draw, stroke by stroke
 at a person's pace (src/doodle/words.js), so a bot only ever picks one of those. As
 guessers they can't see the picture, so they play the part: they guess words that fit the
 blanks, and get it right more often the more has been drawn and the longer the turn goes on.
