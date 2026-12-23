@@ -1848,9 +1848,11 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
   box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.25);
 }
 .pc-player .mic { position: absolute; right: -4px; bottom: -2px; width: 14px; height: 14px; }
-.pc-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pc-text { display: flex; flex: 1 1 0; flex-direction: column; gap: 5px; min-width: 0; }
 .pool-card.right .pc-text { align-items: flex-end; }
-.pc-names { overflow: hidden; color: #e8eef6; font-size: 0.9rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name ends in "…" rather than running out of its card (max-width: the right
+   card's names line up on the right, which would otherwise let them grow past it). */
+.pc-names { max-width: 100%; overflow: hidden; color: #e8eef6; font-size: 0.9rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .pc-names i { margin: 0 5px; color: var(--muted); font-style: normal; font-weight: 400; }
 .pc-names .now { color: var(--gold); }
 /* The group's seven balls (dim once potted, or blank slots while the table is open), then the 8. */
