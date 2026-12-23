@@ -90,7 +90,7 @@ const MAX_TIME = 40; // no shot lasts longer (s)
 //   events.pocketed: [{ id, pocket }] in the order they dropped
 //   events.rail: whether any ball touched a cushion after the cue ball's first contact
 //   events.cushions: [{ t, speed }] balls meeting a cushion, for sounds
-//   events.hits: [{ t, speed }] ball-on-ball knocks and events.drops: [{ t, id }], for sounds
+//   events.hits: [{ t, speed }] ball-on-ball knocks and events.drops: [{ t, id, speed }], for sounds
 // With record: n, `frames` holds every ball's position every n steps:
 // [[x0, y0, x1, y1, …] per ball id, NaN while potted].
 // maxTime: stop sooner (for the aiming guide).
@@ -186,10 +186,11 @@ export function simulate(balls, dx, dy, power, { record = 0, spin = null, maxTim
         const ex = b.x - q.x;
         const ey = b.y - q.y;
         if (ex * ex + ey * ey < q.r * q.r || (out && p === nearest)) {
+          const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
           b.potted = true;
           b.vx = b.vy = b.wx = b.wy = b.s = 0;
           events.pocketed.push({ id: b.id, pocket: p });
-          events.drops.push({ t, id: b.id });
+          events.drops.push({ t, id: b.id, speed });
           break;
         }
       }

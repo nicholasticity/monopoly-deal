@@ -21,8 +21,50 @@ const RAIL = 0.09;
 const FRAME_STEPS = 4;
 // How long a potted ball takes to sink into its pocket (s).
 const SINK = 0.18;
-// A stripe ball's band round its own y axis (it turns as the ball rolls).
+// A ball's own features (its axes, which turn as it rolls): its two number circles,
+// round z (where z is beyond SPOT: a circle about 0.6 of the ball across), and a stripe
+// ball's band round y (through which the circles sit, as on real stripes).
+const SPOT = 0.8;
+const SPOT_R = Math.sqrt(1 - SPOT * SPOT);
 const BAND = 0.52;
+// Each number drawn once, black on clear, GLYPH pixels square, to paint onto the
+// circles as they turn.
+const GLYPH = 64;
+const GLYPHS = new Map();
+function glyph(id) {
+  if (GLYPHS.has(id)) return GLYPHS.get(id);
+  const c = document.createElement('canvas');
+  c.width = c.height = GLYPH;
+  const g = c.getContext('2d');
+  const text = String(id);
+  g.fillStyle = '#000';
+  g.font = `800 ${GLYPH * 0.74}px "Segoe UI", Roboto, Arial, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  // Two digits squeezed to fit the circle.
+  const fit = Math.min(1, (GLYPH * 0.84) / g.measureText(text).width);
+  g.translate(GLYPH / 2, GLYPH / 2 + GLYPH * 0.04);
+  g.scale(fit, 1);
+  g.fillText(text, 0, 0);
+  const data = g.getImageData(0, 0, GLYPH, GLYPH).data;
+  const alpha = new Float32Array(GLYPH * GLYPH);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[4 * i + 3] / 255;
+  GLYPHS.set(id, alpha);
+  return alpha;
+}
+// How much ink the number has at (u, v) on its circle (each −1 to 1), smoothed between
+// the glyph's pixels.
+function ink(alpha, u, v) {
+  const x = ((u + 1) / 2) * GLYPH - 0.5;
+  const y = ((v + 1) / 2) * GLYPH - 0.5;
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  if (x0 < 0 || y0 < 0 || x0 >= GLYPH - 1 || y0 >= GLYPH - 1) return 0;
+  const fx = x - x0;
+  const fy = y - y0;
+  const k = y0 * GLYPH + x0;
+  return (alpha[k] * (1 - fx) + alpha[k + 1] * fx) * (1 - fy) + (alpha[k + GLYPH] * (1 - fx) + alpha[k + GLYPH + 1] * fx) * fy;
+}
 // The light, from the top left (screen space, unit length), and the highlight halfway
 // between it and the eye.
 const LIGHT = norm3(-0.45, -0.55, 0.7);
@@ -68,8 +110,6 @@ const colorOf = (i) => AVATARS[i % AVATARS.length];
 // The power cue's pull to the shot's power: gentle at first, so a soft touch is easy
 // to find with a finger, and all the way back is still full power.
 export const powerOf = (pull) => Math.max(0, Math.min(1, pull)) ** 1.5;
-// How far the guide follows the cue ball after it hits a ball (m).
-const FOLLOW = 0.45;
 const hypot = (x, y) => Math.sqrt(x * x + y * y);
 
 export class PoolView extends TableView {
@@ -666,25 +706,25 @@ export class PoolView extends TableView {
     const i = Math.min(a.frames.length - 1, Math.floor(t / a.dt));
     if (!a.struck) {
       a.struck = true;
-      sound.play('cue');
+      sound.play('cue', a.pre.power * 7);
     }
     while (a.thuds < a.cushions.length && a.cushions[a.thuds].t <= t) {
       const c = a.cushions[a.thuds++];
-      if (c.speed > 0.35 && t - a.lastThud > 0.06) {
-        sound.play('cushion');
+      if (c.speed > 0.12 && t - a.lastThud > 0.03) {
+        sound.play('cushion', c.speed);
         a.lastThud = t;
       }
     }
     while (a.heard < a.hits.length && a.hits[a.heard].t <= t) {
       const hit = a.hits[a.heard++];
-      if (hit.speed > 0.15 && t - a.lastClack > 0.04) {
-        sound.play('clack');
+      if (hit.speed > 0.06 && t - a.lastClack > 0.02) {
+        sound.play('clack', hit.speed);
         a.lastClack = t;
       }
     }
     while (a.dropped < a.drops.length && a.drops[a.dropped].t <= t) {
+      sound.play('pocket', a.drops[a.dropped].speed ?? 1);
       a.dropped++;
-      sound.play('pocket');
     }
     const last = a.frames.length - 1;
     // The replay runs on after the last frame for the last ball to finish sinking.
@@ -722,7 +762,7 @@ export class PoolView extends TableView {
       const dy = b.y - was.y;
       const d = hypot(dx, dy);
       if (d < 1e-7 || d > 0.3) continue;
-      const prev = this.spins.get(b.id) ?? IDENTITY;
+      const prev = this.spins.get(b.id) ?? this.restingTurn();
       const m = turned(prev, -dy / d, dx / d, d / R);
       const n = (prev.n ?? 0) + 1;
       const kept = n % 64 ? m : squared(m);
@@ -908,37 +948,26 @@ export class PoolView extends TableView {
     ctx.fill();
   }
 
-  // A ball, as a lit sphere turned however it has rolled (a stripe's band turns with
-  // it), and its number on a white disc in the middle, upright and as big as the ball
-  // allows, so it reads at a glance on a phone. Sinking: smaller, fainter.
+  // A ball, as a lit sphere turned however it has rolled: its number circles and a
+  // stripe's band roll with it, so a number tips, turns and goes out of sight round the
+  // ball as it rolls. Sinking: smaller, fainter.
   drawBall(ctx, b, s) {
     const p = this.toScreen(b.x, b.y);
     const r = R * s * (1 - 0.45 * (b.sink ?? 0));
     const dpr = this.canvas.width / this.geo.table.w;
     const size = Math.max(4, Math.ceil(2 * r * dpr));
-    const m = b.id >= 9 ? this.spins.get(b.id) ?? IDENTITY : IDENTITY;
+    const m = this.spins.get(b.id) ?? this.restingTurn();
     ctx.save();
     ctx.globalAlpha = 1 - 0.75 * (b.sink ?? 0);
     ctx.drawImage(this.paintBall(b.id, size, m), p.x - r, p.y - r, 2 * r, 2 * r);
-    if (b.id && r > 3) {
-      const disc = r * 0.58;
-      ctx.fillStyle = '#fbf8ef';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, disc, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#111';
-      ctx.font = `800 ${Math.max(6, r * 0.82)}px "Segoe UI", Roboto, Arial, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const text = String(b.id);
-      // Two digits squeezed to fit the disc.
-      const w = ctx.measureText(text).width;
-      const fit = Math.min(1, (disc * 1.75) / w);
-      ctx.translate(p.x, p.y + r * 0.04);
-      ctx.scale(fit, 1);
-      ctx.fillText(text, 0, 0);
-    }
     ctx.restore();
+  }
+
+  // How a ball sits before it has rolled: a number circle facing up, the number upright
+  // as you look at the table (either way round).
+  restingTurn() {
+    // Upright on screen: the glyph's down (the ball's y) along the screen's down.
+    return this.geo.portrait ? [0, -1, 0, 1, 0, 0, 0, 0, 1] : IDENTITY;
   }
 
   // A table direction (x, y) on screen.
@@ -947,8 +976,8 @@ export class PoolView extends TableView {
   }
 
   // A ball's picture, `size` pixels across, turned by m: every pixel of the disc is a
-  // point on the sphere, coloured by where it is on the ball (spot, stripe or not) and
-  // lit. Cached until the ball turns.
+  // point on the sphere, coloured by where it is on the ball (number circle, with its
+  // number, stripe or not) and lit. Cached until the ball turns.
   paintBall(id, size, m) {
     let art = this.art.get(id);
     if (!art) {
@@ -967,6 +996,8 @@ export class PoolView extends TableView {
     const white = rgb('#f7f3e8');
     const color = id === 0 ? white : rgb(BALL_COLORS[stripe ? id - 8 : id]);
     const half = size / 2;
+    const alpha = id ? glyph(id) : null;
+    const black = [17, 17, 17];
     for (let j = 0; j < size; j++) {
       const Y = (j + 0.5 - half) / half;
       for (let i = 0; i < size; i++) {
@@ -977,8 +1008,17 @@ export class PoolView extends TableView {
         // The point on the table's axes, then on the ball's own.
         const tx = portrait ? -Y : X;
         const ty = portrait ? X : Y;
+        const qx = m[0] * tx + m[3] * ty + m[6] * Z;
         const qy = m[1] * tx + m[4] * ty + m[7] * Z;
-        const base = id === 0 ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
+        const qz = m[2] * tx + m[5] * ty + m[8] * Z;
+        let base = id === 0 ? white : stripe ? (qy < BAND && qy > -BAND ? color : white) : color;
+        if (alpha && (qz > SPOT || qz < -SPOT)) {
+          // On a number circle: white, with the number's ink (the far circle's number
+          // reads the other way round, as on a real ball).
+          const u = (qz > 0 ? qx : -qx) / SPOT_R;
+          const a = ink(alpha, u, qy / SPOT_R);
+          base = a > 0 ? [white[0] + (black[0] - white[0]) * a, white[1] + (black[1] - white[1]) * a, white[2] + (black[2] - white[2]) * a] : white;
+        }
         const diffuse = Math.max(0, X * LIGHT[0] + Y * LIGHT[1] + Z * LIGHT[2]);
         const h = Math.max(0, X * HALF[0] + Y * HALF[1] + Z * HALF[2]);
         const spec = h ** 48 * 0.8 + h ** 8 * 0.12;
@@ -1076,22 +1116,6 @@ export class PoolView extends TableView {
       const full = Math.max(0, u.x * n.x + u.y * n.y);
       const reach = 0.5;
       line(hit, { x: hit.x + n.x * reach * full, y: hit.y + n.y * reach * full }, bad ? red : white, 2);
-      // Where the cue ball goes after the hit, with this power and spin: played out
-      // with the real physics for just the two balls, and followed a little way.
-      const path = this.cuePath(from, u, hit, pose.power ?? 0.5, pose.spin);
-      if (path.length > 1) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        path.forEach((q, k) => {
-          const p = this.toScreen(q.x, q.y);
-          if (k) ctx.lineTo(p.x, p.y);
-          else ctx.moveTo(p.x, p.y);
-        });
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
       if (bad) {
         const q = this.toScreen(hit.x, hit.y);
         const k = R * s * 0.7;
@@ -1107,41 +1131,6 @@ export class PoolView extends TableView {
     }
     ctx.restore();
     ctx.globalAlpha = 1;
-  }
-
-  // The cue ball's path just after it hits `hit`: the shot played out with only those
-  // two balls on the table, from the moment they touch until it has gone FOLLOW (or
-  // stops). Cached while nothing changes.
-  cuePath(from, u, hit, power, spin) {
-    const sp = spinOf(spin);
-    const key = [from.x, from.y, u.x, u.y, hit.id, hit.x, hit.y, power, sp.x, sp.y].map((v) => (typeof v === 'number' ? v.toFixed(4) : v)).join(',');
-    if (this.pathCache?.key === key) return this.pathCache.path;
-    const two = [{ id: 0, x: from.x, y: from.y }, { id: hit.id, x: hit.x, y: hit.y }];
-    const r = simulate(two, u.x, u.y, power, { spin: sp, record: 5, maxTime: 6 });
-    const path = [];
-    if (r.events.firstT != null) {
-      let k = Math.floor(r.events.firstT / r.frameDt);
-      let gone = 0;
-      let last = null;
-      for (; k < r.frames.length; k++) {
-        const x = r.frames[k][0];
-        const y = r.frames[k][1];
-        if (Number.isNaN(x)) break;
-        if (last) {
-          const step = hypot(x - last.x, y - last.y);
-          if (gone + step > FOLLOW) {
-            const f = (FOLLOW - gone) / step;
-            path.push({ x: last.x + (x - last.x) * f, y: last.y + (y - last.y) * f });
-            break;
-          }
-          gone += step;
-        }
-        last = { x, y };
-        path.push(last);
-      }
-    }
-    this.pathCache = { key, path };
-    return path;
   }
 
   // A cue behind the cue ball (pose: { dir, cue, pull }), drawn back by pull: ours as the
