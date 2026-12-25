@@ -644,8 +644,9 @@ export class DoodleView extends TableView {
     markPresence(panel.el, p);
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
-    // Narrow bars (three to a row on phones) get the marks without their words.
-    const tight = r.w < 150;
+    // Narrow pills (three to a row on phones), and yours with its clock, get the marks
+    // without their words, so the name keeps its room.
+    const tight = r.w < 150 || (mine && r.w < 260);
     const doing = state.phase === 'pick' ? 'Picking' : 'Drawing';
     const how = state.drawer === p.id && live ? `<span class="chip pen" title="${doing}">✏️${tight ? '' : ` ${doing}`}</span>`
       : p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
