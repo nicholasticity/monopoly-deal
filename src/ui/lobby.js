@@ -360,7 +360,7 @@ export class Lobby {
     this.wordsRow.style.display = wordle ? '' : 'none';
     this.poolHint.style.display = this.poolRow.style.display = room.game === 'pool' ? '' : 'none';
     this.poolHint.textContent = room.poolRules === 'sets'
-      ? 'Own sets: three to five players, each with their own colour of balls to pot before the 8. With two, it’s 8-ball. Anyone else watches.'
+      ? 'Own sets: three to five players, each with their own colour of balls. The first to pot all theirs wins. With two, it’s 8-ball. Anyone else watches.'
       : 'Everyone plays, as two teams: even, or one player apart (2 vs 1, 3 vs 2). Teams take turns, teammates in turn.';
     this.litHint.style.display = room.game === 'literature' ? '' : 'none';
     const judgement = room.game === 'judgement';

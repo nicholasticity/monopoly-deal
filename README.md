@@ -450,11 +450,12 @@ on the smaller team each player shoots a bit more often. Against the computer, p
 play (2 to 8: you and bot partners against bots); online, everyone in the room plays.
 
 **Own sets** (pick it under Game) is a party version for 3, 4 or 5 players, each for
-themselves, based on 3-player 8-ball: everyone gets their own set of balls in their own colour
-(red, yellow, green, purple, orange; five each with three players, four with four, three with
-five, the rack making up a ball or two over fifteen). Hit your own first, pot yours to carry
-on, then sink the 8. Someone else's ball that you pot stays down and helps them. An early or
-fouled 8 puts you out (your balls come off, the 8 goes back); the last one left wins too.
+themselves: the fifteen balls are shared out in sets, one colour each (red, yellow, green,
+purple, orange): five each with three players, four each with four (one ball added), three
+each with five. There's no 8.
+Hit your own first, pot yours to carry on; someone else's ball that you pot stays down and
+helps them, and your own that go down on a foul come back up. The first with all their balls
+down wins.
 
 - The cue ball starts behind the line for the **break**. After the break the table is
   **open**: the first player to pot a ball legally takes that group, **solids** (1–7) or

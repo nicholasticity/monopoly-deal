@@ -1058,13 +1058,13 @@ export class PoolView extends TableView {
   // Own sets: a ball's set colour (its player's), or null.
   setColor(id) {
     const state = this.game?.state;
-    if (state?.mode !== 'sets' || !id || id === EIGHT) return null;
+    if (state?.mode !== 'sets' || !id) return null;
     const k = ownerOf(state.sets, id);
     return k < 0 ? null : SET_COLORS[k];
   }
 
   // Own sets: a pill per player (avatar in their set's colour) with a strip under it of
-  // their balls, in that colour, dim once down, then the 8.
+  // their balls, in that colour, dim once down.
   buildSetPanels(game) {
     const { players } = game.state;
     this.sides = null;
@@ -1117,10 +1117,7 @@ export class PoolView extends TableView {
       s.strip.classList.toggle('on', on);
       s.strip.classList.toggle('winner', won);
       s.strip.classList.toggle('out', out);
-      const set = state.sets[i];
-      const onEight = !out && setLeft(balls, set) === 0;
-      const slots = set.map((id) => setBall(id, SET_COLORS[i], down(id)));
-      slots.push(ball(EIGHT, !onEight || down(EIGHT), 'eight'));
+      const slots = state.sets[i].map((id) => setBall(id, SET_COLORS[i], down(id)));
       const key = slots.join('');
       if (key !== s.key) {
         s.key = key;

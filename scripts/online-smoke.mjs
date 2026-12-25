@@ -426,10 +426,9 @@ async function playRound(clients, addBots = 0) {
     const { state } = clients[0].mirror;
     const team = state.players[ids[0]].team;
     if (state.mode === 'sets') {
-      // Own sets: one winner, on the 8 after their set, or the last one left.
-      if (ids.length !== 1 || state.out[ids[0]]) fail('wrong own-sets winner');
-      const cleared = state.sets[ids[0]].every((id) => state.balls.find((b) => b.id === id).potted);
-      if (!(cleared && state.balls.find((b) => b.id === 8).potted) && state.out.filter(Boolean).length !== state.players.length - 1) fail('own sets ended with no winner');
+      // Own sets: one winner, the first with all their balls down.
+      if (ids.length !== 1) fail('wrong own-sets winner');
+      if (!state.sets[ids[0]].every((id) => state.balls.find((b) => b.id === id).potted)) fail('own sets: the winner still has balls up');
       if (state.sets.length !== game.seats.length) fail('own sets: a set per player expected');
       how = `own sets of ${state.players.length}, ${state.shots} shots`;
     } else {

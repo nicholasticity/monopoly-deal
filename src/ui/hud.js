@@ -969,7 +969,7 @@ export class Hud {
         const [mine, theirs] = teamSizes(n);
         const partners = mine === 1 ? 'You' : `You and ${mine - 1} bot partner${mine > 2 ? 's' : ''}`;
         $b('#opt-pool-hint').textContent = poolPick() === 'sets'
-          ? 'Everyone gets their own colour of balls. Pot all yours, then the 8.'
+          ? 'Everyone gets their own colour of balls. The first to pot all theirs wins.'
           : `${mine} vs ${theirs}: ${partners} against ${theirs} bot${theirs > 1 ? 's' : ''}. Teams take turns, teammates in turn.`;
       };
       $b('#opt-opp').addEventListener('change', () => pool && showPoolHint());
@@ -1226,14 +1226,13 @@ const POOL_RULES = `
       <p><b>Shot clock (online):</b> each shot has a minute. Run out and it's a foul: the other side gets ball in hand (on the break, they break instead). Run out twice in a row and your shots keep passing the same way until you tap I'm back.</p>
       <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds.</p>
       <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>
-      <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. It plays like 8-ball, but everyone is for themselves and has their own <b>set of balls in their own colour</b> (red, yellow, green, purple, orange): five each with three players, four each with four, three each with five. Your card shows your colour.</p>
+      <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. Everyone is for themselves, and the fifteen balls are shared out in <b>sets, one colour each</b> (red, yellow, green, purple, orange): five each with three players, four each with four (one ball added), three each with five. There's no 8. Your pill and the strip under it show your colour.</p>
       <ul>
-        <li>Hit one of <b>your own</b> balls first. Pot one of yours and you shoot again. Turns go round the table.</li>
+        <li>Hit one of <b>your own</b> balls first (on the break, any ball). Pot one of yours and you shoot again. Turns go round the table.</li>
         <li>Potting someone else’s ball isn’t a foul, but it stays down, and that helps them.</li>
-        <li>Fouls are as in 8-ball, and the next player gets ball in hand.</li>
-        <li>With all your balls down, go for the <b>8</b>: sink it and you win. Sink it too early or with a foul and you’re <b>out</b>: your balls come off the table and the 8 goes back on its spot. The last player left also wins.</li>
-      </ul>
-      <p class="muted">Based on 3-player 8-ball, where the balls are shared out between the players. A real set has fifteen balls, so here the rack makes up an extra ball or two to keep the sets even.</p>`;
+        <li>Fouls are as in 8-ball, and the next player gets ball in hand. Any of your own balls that went down on the foul go back on the spot.</li>
+        <li>The first player with <b>all their balls down</b> wins, even if someone else potted the last one.</li>
+      </ul>`;
 
 const LEASTCOUNT_RULES = `
       <p><b>Goal:</b> the <b>fewest points</b> after the last round (5, 10 or 15 rounds).</p>

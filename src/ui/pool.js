@@ -30,7 +30,7 @@ export class PoolHuman {
 function task(state, p) {
   if (state.mode === 'sets') {
     const left = setLeft(state.balls, state.sets[p.id]);
-    return left ? `your balls, ${left} left` : 'on the 8';
+    return `your balls, ${left} left`;
   }
   const group = state.groups[p.team];
   if (!group) return 'the table is open';
