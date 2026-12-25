@@ -1,16 +1,15 @@
 // The Sudoku table, built on the Monopoly Deal one but with no cards: a pill per
-// opponent (how far they've got, filling up as they go, without the numbers), your pill with the same cells-filled count (marked You), the clock and
+// opponent (how far they've got, and which cells they've filled as a tiny grid, without
+// the numbers), your pill with the same cells-filled count, the clock and
 // your mistakes, your grid, and a number pad.
 // Picking happens here: tap a cell, then a number (or type it). A number goes to the
 // 'submit' handler (the human controller), which says whether it took it; the engine's
 // answer (in, or a mistake) comes back in the state. Pencil notes stay in this browser.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, markPresence } from './pill.js';
+import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
 import { CELLS, PEERS, MAX_MISTAKES, rowOf, colOf, boxOf } from '../sudoku/rules.js';
 import { clock } from '../sudoku/engine.js';
 
-// Widest an opponent's bar gets on wide screens (px).
-const BAR_MAX = 300;
 // Biggest the grid gets (px).
 const BOARD_MAX = 620;
 // How long a wrong number stays up, in red (ms).
@@ -165,14 +164,16 @@ export class SudokuView extends TableView {
   // No deck and discard counts in the HUD.
   showPiles() {}
 
-  // Header-only panels: pills that fill up as each player fills their grid.
+  // Header-only panels; opponents' have their tiny grids on the right.
   buildPanels(game) {
     for (const p of this.panels) p.el.remove();
     this.panels = game.state.players.map((p, i) => {
       const el = div('seat-panel', this.panelLayer);
       el.style.setProperty('--c', colorOf(i));
       const head = div('seat-head', el);
-      return { el, head, html: '' };
+      const mini = div('smini', el);
+      mini.innerHTML = '<i></i>'.repeat(CELLS);
+      return { el, head, mini, html: '', miniKey: '' };
     });
   }
 
@@ -203,14 +204,16 @@ export class SudokuView extends TableView {
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
     const head = small ? 30 : 36;
-    // Every pill the same height: opponents' fill up as they fill their grids.
-    const bar = head;
+    // Opponents' pills are taller, for their tiny grids.
+    const bar = small ? 44 : 52;
     const bottomGap = small ? 8 : 14;
 
     const x0 = pad;
     const W = w - 2 * pad;
     const top = ins.top + 6;
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, portrait, max: BAR_MAX });
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
     const below = portrait ? ins.bottom + 4 : 0;
@@ -240,7 +243,7 @@ export class SudokuView extends TableView {
       const pw = Math.min(W, Math.max(S, 320));
       padBox = { x: x0 + (W - pw) / 2, y: padY, w: pw, h: underH, key: keyH };
     }
-    const meW = Math.min(W, Math.max(S, 300));
+    const meW = pillW;
     const me = { x: board.x + (S - meW) / 2, y: board.y - gap - head, w: meW, h: head };
     if (beside) me.x = board.x;
 
@@ -254,6 +257,7 @@ export class SudokuView extends TableView {
     this.root.style.setProperty('--cell', `${r1(S / 9)}px`);
     this.root.style.setProperty('--skey', `${r1(padBox.key)}px`);
     this.root.style.setProperty('--stool', `${toolH}px`);
+    this.root.style.setProperty('--smini', `${Math.max(2, Math.floor((bar - 10 - 8) / 9))}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
   }
@@ -328,6 +332,7 @@ export class SudokuView extends TableView {
     panel.el.classList.toggle('me', mine);
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
+    panel.el.classList.toggle('sbar', !mine);
 
     markPresence(panel.el, p);
     const status = p.solved ? '<span class="chip got">✓ Done</span>' : p.done ? '<span class="chip out">✗ Out</span>' : '';
@@ -349,6 +354,17 @@ export class SudokuView extends TableView {
     // The pill fills up, left to right, as they fill their grid (yours too).
     const share = state.phase === 'setup' || !state.empty ? 0 : p.solved ? 1 : p.filled / state.empty;
     panel.el.style.setProperty('--prog', `${Math.round(share * 1000) / 10}%`);
+    // Opponents' filled cells as a tiny grid, without the numbers (online they're not sent).
+    panel.mini.classList.toggle('hidden', mine);
+    if (mine) return;
+    const mask = p.mask ?? p.grid.map((d) => (d ? 1 : 0)).join('');
+    const key = `${state.puzzle.join('')}|${mask}`;
+    if (key !== panel.miniKey) {
+      panel.miniKey = key;
+      [...panel.mini.children].forEach((c, j) => {
+        c.className = state.puzzle[j] ? 'g' : mask[j] === '1' ? 'f' : '';
+      });
+    }
   }
 
   layoutBoard(state) {

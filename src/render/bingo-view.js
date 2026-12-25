@@ -2,11 +2,9 @@
 // player (their B-I-N-G-O so far), the number just called in the middle with the ones
 // before it, and your 5×5 grid along the bottom.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, markPresence } from './pill.js';
+import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
 import { LETTERS, LINES, SIZE, NUMBERS, completedLines, letters } from '../bingo/rules.js';
 
-// Widest an opponent's header bar gets on wide screens (px).
-const BAR_MAX = 300;
 // Widest the grid gets (px).
 const GRID_MAX = 460;
 // The letters row over the grid, as a share of the grid's width.
@@ -115,7 +113,9 @@ export class BingoView extends TableView {
     // Wide screens: one row of bars, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
     const top = ins.top + 6;
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: head, gap, portrait, max: BAR_MAX });
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: head, gap, pw: pillW });
     // Room between your bar (and the status row on tall screens) and the grid.
     const above = portrait ? ins.bottom : gap;
     const block = (S) => S * (1 + LETTERS_H);
@@ -131,7 +131,7 @@ export class BingoView extends TableView {
       S = Math.max(150, Math.min(W, GRID_MAX, room / (1 + LETTERS_H)));
       const blockTop = h - bottomGap - block(S);
       grid = { x: x0 + (W - S) / 2, y: blockTop + S * LETTERS_H, s: S };
-      me = { x: x0, y: blockTop - above - head, w: W, h: head };
+      me = mePill(x0, W, blockTop - above - head, pillW, head);
       const areaTop = oppBottom + gap;
       call = { x: x0, y: areaTop, w: W, h: Math.max(60, me.y - gap - areaTop), row: true };
     } else {
@@ -142,7 +142,7 @@ export class BingoView extends TableView {
       const left = x0 + (W - total) / 2;
       const blockTop = h - bottomGap - block(S);
       grid = { x: left, y: blockTop + S * LETTERS_H, s: S };
-      me = { x: left, y: blockTop - above - head, w: total, h: head };
+      me = mePill(left, total, blockTop - above - head, pillW, head);
       call = { x: left + S + 2 * gap, y: grid.y, w: callW, h: S, row: false };
     }
     const lettersBox = { x: grid.x, y: grid.y - S * LETTERS_H, w: S, h: S * LETTERS_H };

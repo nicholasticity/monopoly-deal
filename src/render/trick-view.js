@@ -3,7 +3,7 @@
 // front of whoever played it, and the local hand along the bottom.
 import { TableView, RATIO, TRAY_PAD, TRAY_GAP, AVATARS, div, setBox, offsetIn, clamp, r1 } from './view.js';
 import { cardImageURL, PLAYING_BACK } from './textures.js';
-import { pillHead, pillRows, markPresence } from './pill.js';
+import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
 import { SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, suitLook } from './deck-style.js';
 import { legalCards, trickWinner, bidState } from '../callbridge/rules.js';
@@ -11,8 +11,6 @@ import { bidState as exactBidState } from '../judgement/rules.js';
 
 // Phases where someone is deciding something.
 const DECIDING = new Set(['trump', 'bid', 'play']);
-// Widest an opponent's header bar gets on wide screens (px).
-const BAR_MAX = 300;
 // A hand fans out in one row while each card shows at least this much of its width;
 // past that it takes two rows, the back one showing this much of each card's height.
 const ONE_ROW = 0.3;
@@ -115,12 +113,14 @@ export class TrickView extends TableView {
 
     const W = w - 2 * pad;
     const meBottom = portrait ? trayTop - ins.bottom : trayTop - gap;
-    const meW = portrait ? W : Math.min(W, 560);
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const meW = pillW;
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
     // Wide screens: one row of pills, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
     const top = ins.top + 6;
-    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, portrait, max: BAR_MAX });
+    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW });
     panels.push(...rowsOf.bars);
     const oppBottom = rowsOf.bottom;
 

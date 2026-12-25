@@ -3,7 +3,7 @@
 // face down by their name, and the community cards with the pot in the middle.
 // On your turn the buttons under your bar are fold, check or call, and a bet or raise.
 import { TrickView } from './trick-view.js';
-import { pillHead, pillRows, markPresence } from './pill.js';
+import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
 import { RATIO, MOVE_MS, div, setBox, offsetIn, clamp, r1, esc, AVATARS } from './view.js';
 import { POKER_BACK } from './textures.js';
 import { legalActions, sizing, chipText } from '../poker/rules.js';
@@ -185,12 +185,14 @@ export class PokerView extends TrickView {
 
     const W = w - 2 * pad;
     const meBottom = actionTop - statusGap - 4;
-    const meW = portrait ? W : Math.min(W, 560);
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const meW = pillW;
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
     const top = ins.top + 6;
     // A second row of pills goes below the cards hanging under the first (layoutOpp).
     const rowGap = Math.round(46 * RATIO * 0.92) + 6;
-    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, portrait, max: 300, rowGap });
+    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW, rowGap });
     panels.push(...rowsOf.bars);
     const oppBottom = rowsOf.bottom + gap;
     // Hole cards hang under each opponent's bar; keep the board clear of them.

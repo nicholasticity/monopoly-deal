@@ -27,26 +27,31 @@ export function markPresence(el, p) {
   for (const s of ['bot', 'left', 'offline', 'away']) el.classList.toggle(`is-${s}`, st === s);
 }
 
-// Places `k` pills of height `h` in rows from `top`, across `W` from `x0`. Phones: two
-// to a row (`three`: three once there are more than four, for a game whose pills carry
-// little), and every row spans the full width, so there's never a lone pill floating in
-// the middle. Wide screens: one row (two once
-// there are more than four), each pill at most `max` wide, centred. `rowGap` (default
-// `gap`) goes between rows: Poker leaves room for the cards that hang under each pill.
-// Returns the boxes and the bottom of the last row.
-export function pillRows({ k, x0, W, top, h, gap, portrait, max = Infinity, rowGap = gap, three = false }) {
+// How wide a pill is: one width for every pill in a game, yours included, so none is
+// fatter than the rest. Long names end in "…".
+export const pillWidth = (small, W) => Math.min(W, small ? 210 : 240);
+
+// Places `k` pills, each `pw` wide and `h` tall, in rows from `top`, centred across `W`
+// from `x0`: as many to a row as fit (`perRow` caps it), the rows as even as they can be,
+// fuller rows first. `rowGap` (default `gap`) goes between rows: Poker leaves room for the
+// cards that hang under each pill. Returns the boxes and the bottom of the last row.
+export function pillRows({ k, x0, W, top, h, gap, pw, perRow = Infinity, rowGap = gap }) {
   if (k <= 0) return { bars: [], bottom: top - gap };
-  const per = portrait ? (three && k > 4 ? 3 : Math.min(k, 2)) : k > 4 ? Math.ceil(k / 2) : k;
+  const colW = Math.min(pw, W);
+  const per = Math.max(1, Math.min(k, perRow, Math.floor((W + gap) / (colW + gap))));
   const rows = Math.ceil(k / per);
-  const wideW = Math.min((W - (per - 1) * gap) / per, max);
   const bars = [];
   let i = 0;
   for (let r = 0; r < rows; r++) {
-    // As even as the rows can be, fuller rows first (3 + 2 rather than 3 + 1 + 1).
     const n = Math.ceil((k - i) / (rows - r));
-    const colW = portrait ? (W - (n - 1) * gap) / n : wideW;
     const rx = x0 + (W - (n * colW + (n - 1) * gap)) / 2;
     for (let j = 0; j < n; j++, i++) bars.push({ x: rx + j * (colW + gap), y: top + r * (h + rowGap), w: colW, h });
   }
   return { bars, bottom: top + rows * (h + rowGap) - rowGap };
 }
+
+// Your pill: the same width, centred in the span it sits in.
+export const mePill = (x, span, y, pw, h) => {
+  const w = Math.min(pw, span);
+  return { x: x + (span - w) / 2, y, w, h };
+};

@@ -4,11 +4,9 @@
 // Typing happens here, on the keyboard or the on-screen one; a finished word goes
 // to the 'submit' handler (the human controller), which says whether it took it.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, markPresence } from './pill.js';
+import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
 import { LENGTH, MAX_GUESSES, isWord, letterMarks } from '../wordle/rules.js';
 
-// Widest an opponent's bar gets on wide screens (px).
-const BAR_MAX = 300;
 // Biggest a letter square gets (px).
 const TILE_MAX = 64;
 const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', '+zxcvbnm-'];
@@ -192,8 +190,8 @@ export class WordleView extends TableView {
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
     const head = small ? 30 : 36;
-    // Every pill the same height: opponents' show their latest guess as a row of squares.
-    const bar = head;
+    // Opponents' pills are taller, for their six rows of squares.
+    const bar = small ? 44 : 52;
     const bottomGap = small ? 8 : 14;
 
     const x0 = pad;
@@ -201,7 +199,9 @@ export class WordleView extends TableView {
     // Wide screens: one row of bars, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
     const top = ins.top + 6;
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, portrait, max: BAR_MAX });
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
 
     // The keyboard: ten keys across at most 560px, a little taller than wide.
     const kbW = Math.min(W, 560);
@@ -222,8 +222,7 @@ export class WordleView extends TableView {
     // Centred in its room, but kept close under your bar.
     const by = boardTop + Math.max(0, Math.min((room - bh) / 2, 24));
     const board = { x: x0 + (W - bw) / 2, y: by, w: bw, h: bh, tile: T, gap: tg };
-    // Your pill as wide as the row of opponents' pills above it on phones, so they match.
-    const meW = portrait ? W : Math.min(W, Math.max(bw, 340));
+    const meW = pillW;
     const me = { x: x0 + (W - meW) / 2, y: by - gap - head, w: meW, h: head };
 
     // The status row (tall screens) sits just above the keyboard.
@@ -238,7 +237,7 @@ export class WordleView extends TableView {
     this.root.style.setProperty('--tgap', `${tg}px`);
     this.root.style.setProperty('--key-h', `${r1(keyH)}px`);
     this.root.style.setProperty('--key-gap', `${keyGap}px`);
-    this.root.style.setProperty('--mini', `${small ? 8 : 10}px`);
+    this.root.style.setProperty('--mini', `${Math.floor((bar - 10 - 5) / 6)}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
   }
@@ -293,16 +292,15 @@ export class WordleView extends TableView {
       panel.html = html;
       panel.clockEl = panel.head.querySelector('.wclock');
     }
-    // Opponents' latest guess as a row of squares, without the letters (online they're
-    // not sent). Their guesses so far show on hover.
+    // Opponents' guesses as squares, without the letters (online they're not sent).
     panel.mini.classList.toggle('hidden', mine);
     if (mine) return;
     const marks = p.guesses.map((g) => g.mark);
     const key = marks.join(',');
     if (key !== panel.miniKey) {
       panel.miniKey = key;
-      const last = [...(marks.at(-1) ?? ' '.repeat(LENGTH))].map((m) => `<i class="${m.trim()}"></i>`).join('');
-      panel.mini.innerHTML = `<b>${last}</b>`;
+      const rows = Array.from({ length: MAX_GUESSES }, (_, j) => `<b>${[...(marks[j] ?? '     ')].map((m) => `<i class="${m.trim()}"></i>`).join('')}</b>`);
+      panel.mini.innerHTML = rows.join('');
     }
     // Once the word's over, their guesses on hover.
     const words = p.guesses.map((g) => g.word).filter(Boolean);
