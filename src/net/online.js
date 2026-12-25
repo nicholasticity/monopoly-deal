@@ -123,8 +123,7 @@ export class OnlineSession {
     // On Android the phone leaves its call sound, but sound that started during it stays
     // tinny until restarted (see callSoundMode in voice.js).
     this.voice.onMicReleased = () => {
-      // Effects are only now and then, so give them extra room.
-      sound.refresh(CALL_SOUND_CLOSE_MS + 1500);
+      sound.refresh(CALL_SOUND_CLOSE_MS);
       if (!this.closed) this.music.refresh(CALL_SOUND_CLOSE_MS);
     };
     // Back from another app or tab. Phones may have paused the sound or dropped the
