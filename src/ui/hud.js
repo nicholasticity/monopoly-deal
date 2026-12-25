@@ -955,7 +955,7 @@ export class Hud {
           <button class="primary big" id="opt-create">Create a room</button>
           <div class="or"><span>or join a friend’s room</span></div>
           <div class="join-row"><input id="opt-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="opt-join">Join room</button></div>
-          <p class="muted small">Create a room and send the invite link to your friends. Up to 8 players; empty seats can be filled with bots.</p>
+          <p class="muted small">Create a room and send the invite link to your friends. Up to ${dice ? 6 : 8} players; empty seats can be filled with bots.</p>
         </div>
         <p class="start-error" id="opt-error"></p>
         <button class="ghost" id="opt-rules">How to play</button>`;
