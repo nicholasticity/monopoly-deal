@@ -9,7 +9,7 @@
 // one aims better, tries follow and draw, and thinks about where the cue ball stops
 // (an easy next pot for itself, nothing easy left for the other side).
 import { simulate, POCKETS, R, LENGTH, WIDTH, ROLL, DAMP, MAX_SPEED } from './physics.js';
-import { targets, judgeShot, canPlace, teamOf, HEAD_STRING, FOOT_SPOT, EIGHT } from './rules.js';
+import { targets, judgeShot, judgeSetShot, setWinner, legalFor, nextIn, canPlace, teamOf, HEAD_STRING, FOOT_SPOT, EIGHT } from './rules.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Each level: how far off its aim may be, in radians (one standard deviation), how
@@ -122,6 +122,32 @@ function value(balls, shot, groups, team, brk, position, safety = false) {
   return v;
 }
 
+// The same for own sets (rules.js), from `seat`'s side: clearing your set wins, while
+// potting someone else's ball helps them (and their last one hands them the game), and
+// after a miss it's the next player who shoots.
+function setValue(state, balls, shot, seat, brk, position, safety = false) {
+  const r = simulate(balls, shot.dx, shot.dy, shot.power, { spin: shot.spin });
+  const set = state.sets[seat];
+  const j = judgeSetShot({ before: balls, events: r.events, set, brk });
+  const after = r.balls.map((b) => (j.respot.includes(b.id) ? { ...b, potted: false } : b));
+  const won = setWinner(after, state.sets, seat);
+  if (won === seat && !j.foul) return 1000;
+  if (won != null && won !== seat) return -1000;
+  if (j.foul) return -60;
+  const ids = r.events.pocketed.map((p) => p.id);
+  const mine = ids.filter((id) => set.includes(id)).length;
+  const theirs = ids.filter((id) => id !== 0 && !set.includes(id)).length;
+  let v = (j.again ? 40 + 4 * mine : 0) - 12 * theirs;
+  if (position && !r.balls.find((b) => b.id === 0).potted) {
+    const cueAt = after.find((b) => b.id === 0);
+    const next = j.again ? legalFor(state, seat, after) : legalFor(state, nextIn(seat, state.out), after);
+    const best = pots(after, cueAt, next)[0];
+    const ease = best ? Math.min(1, best.score * 4) : 0;
+    v += j.again ? 30 * ease : (safety ? -45 : -20) * ease;
+  }
+  return v;
+}
+
 // The shot to take from where the cue ball is (or will be placed: `cue`).
 export function planShot(game, me, cue = null, rng = Math.random, level = DEFAULT_BOT_LEVEL) {
   const lv = levelOf(level);
@@ -132,7 +158,9 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
   const brk = state.shots === 0;
   // The break: hard at the head ball, a touch off centre.
   if (brk) return jitter({ dx: FOOT_SPOT.x - from.x, dy: FOOT_SPOT.y - from.y + (rng() - 0.5) * 0.02, power: 1, spin: { x: 0, y: 0 } }, rng, lv.aim);
-  const legal = targets(balls, state.groups[team]);
+  const legal = legalFor(state, me.id, balls);
+  const sets = state.mode === 'sets';
+  const worth = (t, position, safety = false) => (sets ? setValue(state, balls, t, me.id, brk, position, safety) : value(balls, t, state.groups, team, brk, position, safety));
   const tries = [];
   for (const c of pots(balls, from, legal).slice(0, lv.tries)) {
     const power = potPower(c);
@@ -144,7 +172,7 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
   let best = null;
   let bestValue = -Infinity;
   for (const t of tries) {
-    const v = value(balls, t, state.groups, team, brk, lv.position);
+    const v = worth(t, lv.position);
     if (v > bestValue) {
       best = t;
       bestValue = v;
@@ -172,7 +200,7 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
       }
     }
     for (const t of safe) {
-      const v = value(balls, t, state.groups, team, brk, lv.safety, lv.safety);
+      const v = worth(t, lv.safety, lv.safety);
       if (v > bestValue) {
         best = t;
         bestValue = v;
@@ -181,7 +209,7 @@ export function planShot(game, me, cue = null, rng = Math.random, level = DEFAUL
   }
   // Still nothing: any direction at all that touches a legal ball.
   if (!best) {
-    const b = balls.find((x) => x.id === legal[0]) ?? balls.find((x) => x.id === EIGHT);
+    const b = balls.find((x) => x.id === legal[0]) ?? balls.find((x) => x.id === EIGHT) ?? balls.find((x) => x.id && !x.potted);
     best = { dx: b.x - from.x, dy: b.y - from.y, power: 0.45, spin: { x: 0, y: 0 } };
   }
   return jitter({ dx: best.dx, dy: best.dy, power: best.power, spin: best.spin }, rng, lv.aim);
@@ -204,7 +232,7 @@ export function placeCue(game, me, where, rng = Math.random) {
     const y = WIDTH / 2 + (rng() - 0.5) * 0.3;
     if (canPlace(balls, HEAD_STRING - 0.05, y, where)) return { x: HEAD_STRING - 0.05, y };
   }
-  const legal = targets(balls, state.groups[teamOf(me.id)]);
+  const legal = legalFor(state, me.id, balls);
   let best = null;
   let bestScore = -Infinity;
   for (const id of legal) {

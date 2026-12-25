@@ -65,10 +65,30 @@ if (JSON.stringify(s1.balls) !== JSON.stringify(s2.balls)) fail('the same shot e
 }
 
 const games = Number(process.argv[2] || 40);
-const stats = { shots: 0, fouls: 0, wins: 0, losses: 0, breaks: 0, byTeams: { 2: 0, 4: 0 } };
+const stats = { shots: 0, fouls: 0, wins: 0, losses: 0, breaks: 0, byTeams: { 2: 0, 3: 0, 4: 0, 5: 0 } };
+// Uneven teams: the teams alternate, and each team's players take turns in order.
+{
+  for (const n of [3, 5, 6, 7]) {
+    for (let first = 0; first < n; first++) {
+      const game = new PoolGame({ players: Array.from({ length: n }, (_, i) => ({ name: `P${i}`, controller: new PoolAI() })), firstPlayer: first });
+      const seq = [first];
+      for (let k = 0; k < 4 * n; k++) {
+        game.state.current = game.nextSeat();
+        seq.push(game.state.current);
+      }
+      for (let k = 1; k < seq.length; k++) if (seq[k] % 2 === seq[k - 1] % 2) fail(`teams didn't alternate with ${n} players: ${seq}`);
+      for (const team of [0, 1]) {
+        const mine = seq.filter((s) => s % 2 === team);
+        const size = R.teamSizes(n)[team];
+        for (let k = size; k < mine.length; k++) if (mine[k] !== mine[k - size]) fail(`team ${team} with ${n} players doesn't take turns in order: ${seq}`);
+        if (new Set(mine).size !== size) fail(`not everyone on team ${team} shot with ${n} players: ${seq}`);
+      }
+    }
+  }
+}
 for (let g = 0; g < games; g++) {
   const rng = mulberry32(100 + g);
-  const n = g % 4 === 3 ? 4 : 2;
+  const n = [2, 2, 4, 2, 3, 2, 5, 2][g % 8];
   const players = Array.from({ length: n }, (_, i) => ({ name: `Bot${i}`, controller: new PoolAI() }));
   const game = new PoolGame({ players, rng });
   const { state } = game;
@@ -98,7 +118,7 @@ for (let g = 0; g < games; g++) {
   stats.shots += state.shots;
   stats.byTeams[n]++;
   const team = state.winners[0].team;
-  if (state.winners.some((p) => p.team !== team) || state.winners.length !== n / 2) fail('wrong winners');
+  if (state.winners.some((p) => p.team !== team) || state.winners.length !== R.teamSizes(n)[team]) fail('wrong winners');
   // Won on the 8 (all of their group down) or on the other side's mistake.
   const g8 = state.balls.find((b) => b.id === 8).potted;
   if (!g8) fail('the game ended with the 8 still up');
@@ -106,6 +126,67 @@ for (let g = 0; g < games; g++) {
   if (mine && R.ballsLeft(state.balls, mine) === 0) stats.wins++;
   else stats.losses++;
 }
-console.log(`games=${games} (${stats.byTeams[2]} 1v1, ${stats.byTeams[4]} 2v2), ${(stats.shots / games).toFixed(0)} shots a game, ${(stats.fouls / stats.shots * 100).toFixed(0)}% of shots fouls`);
+console.log(`games=${games} (${stats.byTeams[2]} 1v1, ${stats.byTeams[3]} 2v1, ${stats.byTeams[4]} 2v2, ${stats.byTeams[5]} 3v2), ${(stats.shots / games).toFixed(0)} shots a game, ${(stats.fouls / stats.shots * 100).toFixed(0)}% of shots fouls`);
 console.log(`won by sinking the 8 after clearing the group: ${stats.wins}; by the other side potting it early or fouling on it: ${stats.losses}`);
+
+// Own sets: three to five players, each for themselves, no 8.
+for (const n of R.SET_PLAYERS) {
+  const sets = R.setsFor(n);
+  const flat = sets.flat();
+  if (sets.some((x) => x.length !== R.setSize(n)) || new Set(flat).size !== flat.length) fail(`bad sets for ${n}`);
+  if (flat.length !== (n === 4 ? 16 : 15)) fail(`${n} players should share ${n === 4 ? 16 : 15} balls`);
+  const balls = R.rackSets(sets, mulberry32(n));
+  if (balls.length !== flat.length + 1) fail(`the ${n}-player rack has ${balls.length} balls`);
+  for (let i = 0; i < balls.length; i++) for (let k = i + 1; k < balls.length; k++) {
+    if (Math.hypot(balls[i].x - balls[k].x, balls[i].y - balls[k].y) < 2 * 0.028575 - 1e-6) fail(`balls ${balls[i].id} and ${balls[k].id} overlap in the ${n}-player rack`);
+  }
+  if (balls.some((b) => b.x > 1.98 - 0.028575)) fail('the rack runs off the table');
+}
+{
+  const sets = R.setsFor(3);
+  const before = R.rackSets(sets, mulberry32(9));
+  const js = (events, set = sets[0], b = before, brk = false) => R.judgeSetShot({ before: b, events, set, brk });
+  const mine = sets[0][0];
+  const theirs = sets[1][0];
+  if (!js(ev(mine, [mine])).again) fail('sets: potting your own should carry on');
+  if (!js(ev(theirs, [])).foul) fail('sets: hitting another set first should be a foul');
+  if (js(ev(mine, [theirs])).foul || js(ev(mine, [theirs])).again) fail('sets: potting only someone else’s ball is no foul and no second shot');
+  if (js(ev(mine, [mine, 0])).respot[0] !== mine) fail('sets: your own ball potted on a foul goes back');
+  if (js(ev(theirs, [theirs]), sets[0], before, true).foul) fail('sets: any ball is fine on the break');
+  const clear = (s) => before.map((b) => (s.includes(b.id) ? { ...b, potted: true } : { ...b }));
+  if (R.setWinner(clear(sets[0]), sets, 0) !== 0) fail('sets: clearing your set should win');
+  if (R.setWinner(clear(sets[2]), sets, 0) !== 2) fail('sets: a set cleared by someone else should win for its owner');
+  if (R.setWinner(before, sets, 0) !== null) fail('sets: nobody has won at the start');
+}
+const setGames = Number(process.argv[3] || 24);
+const setStats = { shots: 0, own: 0, gift: 0, by: { 3: 0, 4: 0, 5: 0 } };
+for (let g = 0; g < setGames; g++) {
+  const rng = mulberry32(500 + g);
+  const n = R.SET_PLAYERS[g % 3];
+  const players = Array.from({ length: n }, (_, i) => ({ name: `Bot${i}`, controller: new PoolAI({ level: ['easy', 'normal', 'hard'][g % 3] }) }));
+  const game = new PoolGame({ players, rng, poolRules: 'sets' });
+  const { state } = game;
+  if (state.mode !== 'sets' || state.balls.length !== n * R.setSize(n) + 1 || state.balls.some((b) => b.id === 8 && !state.sets.flat().includes(8))) fail('sets game not set up');
+  let lastShooter = -1;
+  game.on((type) => {
+    if (type === 'state') {
+      if (state.phase === 'aim') lastShooter = state.current;
+      if (state.shots > 600) game.abort();
+    }
+  });
+  try {
+    await game.run();
+  } catch (e) {
+    if (e.constructor.name === 'GameAborted') fail(`sets game ${g} (${n} players) never ended (${state.shots} shots)`);
+    throw e;
+  }
+  if (state.winners.length !== 1) fail('sets: wrong winner');
+  const w = state.winners[0];
+  if (R.setLeft(state.balls, state.sets[w.id])) fail('sets: the winner still has balls up');
+  setStats.shots += state.shots;
+  setStats.by[n]++;
+  if (w.id === lastShooter) setStats.own++;
+  else setStats.gift++;
+}
+console.log(`own sets: games=${setGames} (${setStats.by[3]} with 3, ${setStats.by[4]} with 4, ${setStats.by[5]} with 5), ${(setStats.shots / setGames).toFixed(0)} shots a game, won on their own shot: ${setStats.own}, handed the win by someone else: ${setStats.gift}`);
 console.log('OK');

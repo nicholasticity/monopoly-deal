@@ -15,7 +15,7 @@ export const GAMES = {
   doodle: { name: 'Doodle', tagline: 'One player draws a secret word and everyone else races to guess it. Then the pen moves on.' },
   sudoku: { name: 'Sudoku', tagline: 'Fill the grid so every row, column and box has 1 to 9. Race the others on the same puzzle.' },
   // 8-ball: two players, or four as two teams.
-  pool: { name: 'Pool', tagline: 'Eight-ball: pot all your solids or stripes, then sink the 8. One on one, or two against two.' },
+  pool: { name: 'Pool', tagline: 'Eight-ball: pot all your solids or stripes, then sink the 8. One on one, teams of any size, or three to five with a set each.' },
 };
 export const DEFAULT_GAME = 'deal';
 
@@ -54,8 +54,11 @@ export const botDelay = (kind) => ({ wordle: SPEED.wordleDelay, sudoku: SPEED.su
 // speed's pace (shorter pauses) is for the other games.
 export const paceFor = (kind) => (kind === 'wordle' || kind === 'pool' || kind === 'sudoku' || kind === 'doodle' ? 1 : SPEED.pace);
 
-// Most seats a game has in an online room: pool is two players, or four as two teams.
-export const maxFor = (kind) => (kind === 'pool' ? 4 : MAX_PLAYERS);
+// Most seats a game has in an online room: pool's 8-ball seats everyone as two teams
+// (one a player bigger when the number is odd); own sets (poolRules 'sets') up to five.
+export const maxFor = (kind, poolRules = '8ball') => (kind === 'pool' && poolRules === 'sets' ? 5 : MAX_PLAYERS);
+// Pool's two games: 8-ball, and own sets (three to five players, a set each).
+export const POOL_RULES = { '8ball': { name: '8-Ball' }, sets: { name: 'Own sets' } };
 
 // Most players an online room seats (solo play has up to four bots, src/ui/hud.js).
 export const MAX_PLAYERS = 8;

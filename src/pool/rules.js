@@ -1,6 +1,7 @@
 // 8-ball rules: the rack, whose balls are whose, and what a shot means. Balls 1–7 are
-// solids, 9–15 stripes, 8 the eight ball, 0 the cue ball. Two players, or two teams of
-// two taking turns round the table (seats 0 & 2 against 1 & 3); a team shares a group.
+// solids, 9–15 stripes, 8 the eight ball, 0 the cue ball. Two players, or two teams
+// (seats 0, 2, 4… against 1, 3, 5…, up to 4 v 4, one team a player bigger when the
+// number is odd); the teams take turns, teammates in turn, and a team shares a group.
 // House rules where tournaments differ: no called pockets, ball in hand anywhere after
 // any foul, and an 8 potted on the break is put back.
 import { LENGTH, WIDTH, R, fits } from './physics.js';
@@ -18,8 +19,12 @@ export const FOOT_SPOT = { x: (3 * LENGTH) / 4, y: WIDTH / 2 };
 export const HEAD_SPOT = { x: HEAD_STRING, y: WIDTH / 2 };
 
 export const teamOf = (seat) => seat % 2;
-// How many play: two, or four as two teams.
-export const seatsFor = (count) => (count >= 4 ? 4 : 2);
+// How many play: everyone, two to eight, as two teams round the table (seats 0, 2, 4…
+// against 1, 3, 5…). With an odd number the first team has one more: 2 v 1, 3 v 2 and so on.
+export const MAX_POOL = 8;
+export const seatsFor = (count) => Math.max(2, Math.min(count, MAX_POOL));
+// Each team's size for `count` players: [team 0's, team 1's].
+export const teamSizes = (count) => [Math.ceil(count / 2), Math.floor(count / 2)];
 
 const SQRT3 = 1.7320508075688772;
 
@@ -116,4 +121,96 @@ export function judgeShot({ before, events, groups, team, brk }) {
   }
   const again = !foul && (brk ? objects.length > 0 : objects.some((id) => groupOf(id) === mine));
   return { foul, why, win: false, lose: false, again, assign, respot8: false };
+}
+
+// ---------- Own sets: three to five players, each for themselves ----------
+// A party version of 8-ball (as in "3-player 8-ball", but with no 8): the fifteen object
+// balls are shared out in equal sets, one per player, each set its own colour. You may
+// only hit your own set first, potting one of yours keeps you at the table, and the
+// first to pot their whole set wins. Balls of someone else's set that you pot stay down,
+// which helps them; your own that go down on a foul come back up. Five each for three
+// players and three each for five (the fifteen), four each for four (one ball added,
+// behind the rack).
+
+export const SET_PLAYERS = [3, 4, 5];
+// One colour per seat, picked to stand apart from each other, from the blue cloth and
+// from the white cue ball on a small screen.
+export const SET_COLORS = ['#e8322e', '#f6c615', '#1fb24a', '#a24bf0', '#ff8a1e'];
+export const SET_NAMES = ['Red', 'Yellow', 'Green', 'Purple', 'Orange'];
+export const setSize = (n) => (n <= 3 ? 5 : n === 4 ? 4 : 3);
+// Each seat's balls: ids 1 upwards in order.
+export function setsFor(n) {
+  const size = setSize(n);
+  return Array.from({ length: n }, (_, k) => Array.from({ length: size }, (_, j) => 1 + k * size + j));
+}
+// Whose set a ball is in (a seat), or -1.
+export const ownerOf = (sets, id) => sets.findIndex((s) => s.includes(id));
+
+// The usual triangle, the sets mixed at random; a sixteenth ball (four players) goes in
+// the middle of a sixth row behind it.
+export function rackSets(sets, rng = Math.random) {
+  const gap = 0.0002;
+  const spots = [];
+  for (let row = 0; row < 6; row++) {
+    for (let k = 0; k <= row; k++) spots.push({ x: FOOT_SPOT.x + row * (R * SQRT3 + gap), y: FOOT_SPOT.y + (k - row / 2) * (2 * R + gap), row, k });
+  }
+  const ids = shuffle(sets.flat(), rng);
+  const back = spots.filter((s) => s.row === 5).sort((a, b) => Math.abs(a.k - 2.5) - Math.abs(b.k - 2.5));
+  const order = [...spots.filter((s) => s.row < 5), ...back];
+  const balls = [{ id: 0, x: HEAD_SPOT.x, y: HEAD_SPOT.y, potted: false }];
+  ids.forEach((id, i) => balls.push({ id, x: order[i].x, y: order[i].y, potted: false }));
+  return balls.sort((a, b) => a.id - b.id);
+}
+
+export const setLeft = (balls, set) => balls.filter((b) => !b.potted && set.includes(b.id)).length;
+
+// The balls a seat may hit first: its set's.
+export function setTargets(balls, set) {
+  return balls.filter((b) => !b.potted && set.includes(b.id)).map((b) => b.id);
+}
+
+// What a player may hit first in either game: for 8-ball their team's group (or an
+// open table), for own sets their set.
+export function legalFor(state, seat, balls = state.balls) {
+  if (state.mode === 'sets') return setTargets(balls, state.sets[seat] ?? []);
+  return targets(balls, state.groups[seat % 2]);
+}
+
+// What a shot means in own sets: { foul, why, again, respot (the shooter's own balls
+// that go back up, after a foul) }. On the break any ball may be hit first.
+export function judgeSetShot({ before, events, set, brk }) {
+  const potted = events.pocketed.map((p) => p.id);
+  const scratch = potted.includes(0);
+  const objects = potted.filter((id) => id !== 0);
+  const legal = setTargets(before, set);
+  let why = null;
+  if (scratch) why = 'scratch';
+  else if (events.first == null) why = 'no ball hit';
+  else if (!brk && !legal.includes(events.first)) why = 'hit someone else’s ball first';
+  else if (!brk && !potted.length && !events.rail) why = 'no ball hit a cushion';
+  const foul = !!why;
+  const mine = objects.filter((id) => set.includes(id));
+  return { foul, why, again: !foul && (brk ? objects.length > 0 : mine.length > 0), respot: foul ? mine : [] };
+}
+
+// After a shot in own sets (the balls as they ended up, the shooter's own put back after
+// a foul), who has won: the shooter if their set is down, or else whoever's set went
+// down with it, first in turn after the shooter. null if nobody.
+export function setWinner(balls, sets, shooter) {
+  const n = sets.length;
+  for (let k = 0; k < n; k++) {
+    const s = (shooter + k) % n;
+    if (!setLeft(balls, sets[s])) return s;
+  }
+  return null;
+}
+
+// The next seat still in after `seat`.
+export function nextIn(seat, out) {
+  const n = out.length;
+  for (let k = 1; k <= n; k++) {
+    const s = (seat + k) % n;
+    if (!out[s]) return s;
+  }
+  return seat;
 }

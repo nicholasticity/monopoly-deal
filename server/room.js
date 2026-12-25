@@ -17,7 +17,7 @@ import { JudgementAI } from '../src/judgement/ai.js';
 import { SCORING, DEFAULT_SCORING } from '../src/judgement/rules.js';
 import { PoolGame } from '../src/pool/engine.js';
 import { PoolAI } from '../src/pool/ai.js';
-import { seatsFor } from '../src/pool/rules.js';
+import { seatsFor, SET_PLAYERS } from '../src/pool/rules.js';
 import { SudokuGame } from '../src/sudoku/engine.js';
 import { SudokuAI } from '../src/sudoku/ai.js';
 import { LEVELS, DEFAULT_LEVEL } from '../src/sudoku/rules.js';
@@ -34,7 +34,7 @@ import { DoodleGame } from '../src/doodle/engine.js';
 import { DoodleAI } from '../src/doodle/ai.js';
 import { DRAW_SECONDS, PICK_SECONDS, LAP_COUNTS, DEFAULT_LAPS } from '../src/doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
-import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor } from '../src/game/settings.js';
+import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor, POOL_RULES } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
 import { videoId, QUEUE_MAX } from '../src/net/youtube.js';
 
@@ -115,6 +115,8 @@ export class Room {
     this.laps = DEFAULT_LAPS;
     // Poker: starting stack and blinds (10/20 on 1,000).
     this.stack = DEFAULT_STACK;
+    // Pool: 8-ball, or own sets (three to five players, a set of balls each).
+    this.poolRules = '8ball';
     this.blinds = blindsKey(DEFAULT_BLINDS);
     this.status = 'lobby';
     this.game = null;
@@ -314,7 +316,7 @@ export class Room {
   }
 
   addBot(m) {
-    if (!this.isHost(m) || this.status !== 'lobby' || this.members.length >= maxFor(this.kind)) return;
+    if (!this.isHost(m) || this.status !== 'lobby' || this.members.length >= maxFor(this.kind, this.poolRules)) return;
     const used = new Set(this.members.map((x) => x.name));
     const name = BOT_NAMES.find((n) => !used.has(n)) || this.uniqueName('Bot');
     this.members.push({ id: ++this.seq, kind: 'bot', name, seat: -1, away: false, left: false });
@@ -363,6 +365,12 @@ export class Room {
   setBlinds(m, key) {
     if (!this.isHost(m) || this.status !== 'lobby' || !BLINDS.some((b) => blindsKey(b) === key)) return;
     this.blinds = key;
+    this.broadcastRoom();
+  }
+
+  setPoolRules(m, key) {
+    if (!this.isHost(m) || this.status !== 'lobby' || !POOL_RULES[key]) return;
+    this.poolRules = key;
     this.broadcastRoom();
   }
 
@@ -585,9 +593,10 @@ export class Room {
   // ---------- the game ----------
 
   // How many of the members play the next game: everyone up to the table's size;
-  // pool is two, or four as two teams. The rest watch.
+  // pool's 8-ball seats everyone as two teams, own sets up to five. The rest watch.
   seatCount() {
     const n = Math.min(this.members.length, MAX_PLAYERS);
+    if (this.kind === 'pool' && this.poolRules === 'sets') return Math.min(n, SET_PLAYERS.at(-1));
     if (this.kind === 'pool') return Math.min(n, seatsFor(n));
     if (this.kind === 'literature') return n > 6 ? Math.min(n, 8) : n;
     return n;
@@ -629,7 +638,7 @@ export class Room {
     const view = { sync: (g, ms) => sleep(ms * pace * this.timeScale) };
     // Doodle's turns run on the clock; tests (timeScale 0) keep them short.
     const doodle = this.kind === 'doodle' && this.timeScale < 1 ? { drawMs: Math.max(0.03, this.timeScale) * DRAW_SECONDS * 1000, pickMs: Math.max(0.03, this.timeScale) * PICK_SECONDS * 1000 } : {};
-    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, ...doodle, ...(this.kind === 'doodle' && { laps: this.laps }) });
+    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, poolRules: this.poolRules, ...doodle, ...(this.kind === 'doodle' && { laps: this.laps }) });
     this.game = game;
     this.status = 'playing';
     game.on((type, data) => this.onGameEvent(game, type, data));
@@ -870,7 +879,8 @@ export class Room {
       laps: this.laps,
       stack: this.stack,
       blinds: this.blinds,
-      max: maxFor(this.kind),
+      max: maxFor(this.kind, this.poolRules),
+      poolRules: this.poolRules,
       // How many of the members would play if the game started now.
       seats: this.seatCount(),
       members: this.members.map((m) => ({

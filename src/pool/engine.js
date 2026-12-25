@@ -7,6 +7,7 @@
 // from the same positions while the engine waits for it to finish. Online, a player
 // whose shot clock runs out answers { timeout: true }: a foul, so the turn passes with
 // ball in hand (on the break, the next player breaks instead).
+// mode 'sets' (rules.js): three to five players, each with their own set of balls.
 import { GameAborted } from '../game/engine.js';
 import { simulate, spinOf, STROKE_MS } from './physics.js';
 import * as R from './rules.js';
@@ -21,19 +22,25 @@ const ballList = (ids) => listNames(ids.map((id) => `the ${id}`));
 const SETTLE_MS = 700;
 
 export class PoolGame {
-  constructor({ players, view = null, rng = Math.random, firstPlayer = null }) {
+  constructor({ players, view = null, rng = Math.random, firstPlayer = null, poolRules = '8ball' }) {
     this.kind = 'pool';
     this.view = view;
     this.rng = rng;
     this.aborted = false;
     this.listeners = new Set();
     const first = firstPlayer ?? Math.floor(rng() * players.length);
+    const sets = poolRules === 'sets' && players.length >= 3 ? R.setsFor(players.length) : null;
     this.state = {
       kind: 'pool',
+      // '8ball', or 'sets': each player for themselves, with a set each (sets[seat]).
+      mode: sets ? 'sets' : '8ball',
+      sets,
+      // Own sets: nobody drops out (kept so turns can skip a seat).
+      out: players.map(() => false),
       players: players.map((p, i) => ({
-        id: i, name: p.name, isHuman: !!p.isHuman, controller: p.controller, team: R.teamOf(i),
+        id: i, name: p.name, isHuman: !!p.isHuman, controller: p.controller, team: sets ? i : R.teamOf(i),
       })),
-      balls: R.rack(rng),
+      balls: sets ? R.rackSets(sets, rng) : R.rack(rng),
       // Each team's group, 'solids' or 'stripes'; null while the table is open.
       groups: [null, null],
       current: first,
@@ -48,7 +55,25 @@ export class PoolGame {
       last: null,
       winners: [],
       winner: null,
+      // 8-ball teams: where each team is in its own turn order (an index into its
+      // players), so the teams alternate even when one has more players.
+      turnAt: [0, 0],
     };
+    if (!sets) this.startTurns();
+  }
+
+  // 8-ball: the first shooter's team carries on after them; the other team starts with
+  // its first player after them round the table (as plain seat order would, when the
+  // teams are even).
+  startTurns() {
+    const { state } = this;
+    const first = state.current;
+    const team = state.players[first].team;
+    const mine = state.players.filter((p) => p.team === team);
+    const theirs = state.players.filter((p) => p.team !== team);
+    const after = theirs.findIndex((p) => p.id > first);
+    state.turnAt[team] = (mine.findIndex((p) => p.id === first) + 1) % mine.length;
+    state.turnAt[1 - team] = after < 0 ? 0 : after;
   }
 
   get current() {
@@ -130,7 +155,7 @@ export class PoolGame {
   async timedOut(p) {
     const { state } = this;
     const brk = state.shots === 0;
-    state.current = (state.current + 1) % state.players.length;
+    state.current = this.nextSeat();
     state.ballInHand = brk ? 'kitchen' : 'anywhere';
     const next = this.current;
     state.last = 'Foul: ran out of time';
@@ -142,6 +167,19 @@ export class PoolGame {
       this.toast(`Time’s up: foul by ${p.name}. Ball in hand for ${next.name}.`, 'warn');
     }
     await this.sync(0);
+  }
+
+  // Whose shot is next: round the table, skipping anyone out.
+  nextSeat() {
+    const { state } = this;
+    if (state.mode === 'sets') return R.nextIn(state.current, state.out);
+    // 8-ball: the other team, its next player in turn.
+    const team = 1 - state.players[state.current].team;
+    const members = state.players.filter((p) => p.team === team);
+    if (!members.length) return state.current;
+    const k = state.turnAt[team] % members.length;
+    state.turnAt[team] = (k + 1) % members.length;
+    return members[k].id;
   }
 
   async takeShot() {
@@ -167,6 +205,7 @@ export class PoolGame {
     // The cue strikes, the balls roll, and a moment to see where they ended up.
     await this.sync(STROKE_MS + result.time * 1000 + SETTLE_MS);
 
+    if (state.mode === 'sets') return this.afterSetShot(p, before, result, brk);
     const judged = R.judgeShot({ before, events: result.events, groups: state.groups, team, brk });
     const potted = result.events.pocketed.map((x) => x.id).filter((id) => id !== 0);
     const name = p.name;
@@ -188,9 +227,8 @@ export class PoolGame {
       if (judged.lose) this.log(`${name} ${verb(p, 'pots', 'pot')} the 8 ${judged.foul ? `with a foul (${judged.why})` : 'too early'}, and ${this.teamNames(team)} lose.`, 'warn');
       return;
     }
-    const n = state.players.length;
     if (judged.foul) {
-      state.current = (state.current + 1) % n;
+      state.current = this.nextSeat();
       state.ballInHand = 'anywhere';
       const next = this.current;
       state.last = `Foul: ${judged.why}`;
@@ -199,7 +237,43 @@ export class PoolGame {
     } else if (judged.again) {
       state.last = `${name} potted ${ballList(potted)}`;
     } else {
-      state.current = (state.current + 1) % n;
+      state.current = this.nextSeat();
+      state.last = potted.length ? `${name} potted ${ballList(potted)}` : `${name} missed`;
+    }
+    await this.sync(0);
+  }
+
+  // Own sets: what the shot did. Potting yours keeps you at the table; a foul gives the
+  // next player ball in hand and puts any of your own it potted back on the spot. The
+  // first with all their balls down wins (someone else can do it for them).
+  async afterSetShot(p, before, result, brk) {
+    const { state } = this;
+    const set = state.sets[p.id];
+    const judged = R.judgeSetShot({ before, events: result.events, set, brk });
+    const potted = result.events.pocketed.map((x) => x.id).filter((id) => id !== 0);
+    const name = p.name;
+    if (potted.length) this.log(`${name} ${verb(p, 'pots', 'pot')} ${ballList(potted)}.`, 'action');
+    for (const id of judged.respot) R.spot(state.balls, id);
+    if (judged.respot.length) this.log(`${ballList(judged.respot).replace(/^t/, 'T')} ${judged.respot.length > 1 ? 'go' : 'goes'} back on the spot after the foul.`);
+    const won = R.setWinner(state.balls, state.sets, p.id);
+    if (won != null) {
+      const w = state.players[won];
+      state.winners = [w];
+      state.phase = 'over';
+      state.last = w === p ? `${name} potted the last of their balls` : `${name} potted ${w.name}’s last ball`;
+      return;
+    }
+    if (judged.foul) {
+      state.current = this.nextSeat();
+      state.ballInHand = 'anywhere';
+      const next = this.current;
+      state.last = `Foul: ${judged.why}`;
+      this.log(`Foul by ${name}: ${judged.why}. ${next.name} ${verb(next, 'has', 'have')} ball in hand.`, 'warn');
+      this.toast(`Foul: ${judged.why}. Ball in hand for ${next.name}.`, 'warn');
+    } else if (judged.again) {
+      state.last = `${name} potted ${ballList(potted)}`;
+    } else {
+      state.current = this.nextSeat();
       state.last = potted.length ? `${name} potted ${ballList(potted)}` : `${name} missed`;
     }
     await this.sync(0);

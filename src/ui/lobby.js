@@ -1,5 +1,5 @@
 // Pre-game room screen: invite link, seats, host controls and chat.
-import { GAMES, CARD_GAMES, pickerLevels } from '../game/settings.js';
+import { GAMES, CARD_GAMES, pickerLevels, POOL_RULES } from '../game/settings.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { SCORING } from '../judgement/rules.js';
 import { LEVELS } from '../sudoku/rules.js';
@@ -38,7 +38,7 @@ async function copyText(text, input) {
 }
 
 export class Lobby {
-  // actions: { addBot, kick(id), words(n), scoring(key), level(key), rounds(n), stack(n), blinds(key), game(kind), start, leave, rules, voice(button), music }
+  // actions: { addBot, kick(id), words(n), scoring(key), level(key), poolRules(key), rounds(n), stack(n), blinds(key), game(kind), start, leave, rules, voice(button), music }
   constructor(chat, actions) {
     this.chat = chat;
     this.actions = actions;
@@ -212,13 +212,22 @@ export class Lobby {
       this.blindsSeg.appendChild(btn);
     }
     this.blindsRow.append(el('span', null, 'Blinds'), this.blindsSeg);
-    // Pool: who plays.
-    this.poolHint = el('p', 'muted small pool-hint', 'Pool is one on one, or two against two with four players (partners alternate). Anyone else watches.');
+    // Pool: which game (8-ball, or own sets), and who plays.
+    this.poolRow = el('div', 'opt-row');
+    this.poolSeg = el('div', 'seg');
+    for (const [key, r] of Object.entries(POOL_RULES)) {
+      const b = el('button', null, r.name);
+      b.dataset.v = key;
+      b.addEventListener('click', () => this.isHost && this.actions.poolRules(key));
+      this.poolSeg.appendChild(b);
+    }
+    this.poolRow.append(el('span', null, 'Game'), this.poolSeg);
+    this.poolHint = el('p', 'muted small pool-hint', '');
     this.litHint = el('p', 'muted small pool-hint', 'Literature is six players, two teams of three, or eight as four against four. Empty seats fill with bots.');
     this.startBtn = el('button', 'primary big', 'Start game');
     this.startBtn.addEventListener('click', () => this.actions.start());
     this.waitEl = el('p', 'muted waiting-host');
-    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.lapsRow, this.stackRow, this.blindsRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
+    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.lapsRow, this.stackRow, this.blindsRow, this.poolRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
 
     const right = el('div', 'lobby-right');
     right.appendChild(el('div', 'section-title', 'Chat'));
@@ -349,7 +358,10 @@ export class Lobby {
     }
     const wordle = room.game === 'wordle';
     this.wordsRow.style.display = wordle ? '' : 'none';
-    this.poolHint.style.display = room.game === 'pool' ? '' : 'none';
+    this.poolHint.style.display = this.poolRow.style.display = room.game === 'pool' ? '' : 'none';
+    this.poolHint.textContent = room.poolRules === 'sets'
+      ? 'Own sets: three to five players, each with their own colour of balls. The first to pot all theirs wins. With two, it’s 8-ball. Anyone else watches.'
+      : 'Everyone plays, as two teams: even, or one player apart (2 vs 1, 3 vs 2). Teams take turns, teammates in turn.';
     this.litHint.style.display = room.game === 'literature' ? '' : 'none';
     const judgement = room.game === 'judgement';
     this.scoringRow.style.display = this.scoringHint.style.display = judgement ? '' : 'none';
@@ -364,7 +376,7 @@ export class Lobby {
       this.switchReady = true;
     }
     this.cardsBtn.classList.toggle('on', this.switchLevel === 'top' && CARD_GAMES.has(room.game));
-    for (const [seg, value] of [[this.gameSeg, room.game], [this.wordsSeg, String(room.words)], [this.scoringSeg, room.scoring], [this.levelSeg, room.level], [this.roundsSeg, String(room.rounds)], [this.lapsSeg, String(room.laps)], [this.stackSeg, String(room.stack)], [this.blindsSeg, room.blinds]]) {
+    for (const [seg, value] of [[this.gameSeg, room.game], [this.wordsSeg, String(room.words)], [this.scoringSeg, room.scoring], [this.levelSeg, room.level], [this.roundsSeg, String(room.rounds)], [this.lapsSeg, String(room.laps)], [this.stackSeg, String(room.stack)], [this.blindsSeg, room.blinds], [this.poolSeg, room.poolRules ?? '8ball']]) {
       const buttons = seg === this.gameSeg ? seg.querySelectorAll('button[data-v]') : seg.children;
       for (const b of buttons) {
         b.classList.toggle('on', b.dataset.v === value);

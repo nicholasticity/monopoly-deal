@@ -1837,6 +1837,12 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .pc-ball.eight { margin-left: 5px; }
 .small .pc-ball { width: 14px; height: 14px; font-size: 0; }
 .small .pool-strip { gap: 3px; }
+/* Own sets: each player's strip tinted in their set's colour; out of the game, dimmed. */
+.pool-strip.set { background: color-mix(in srgb, var(--set) 16%, rgba(0, 0, 0, 0.35)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--set) 60%, transparent); }
+.pool-strip.set.on { box-shadow: inset 0 0 0 1.5px rgba(255, 215, 94, 0.8), 0 0 10px rgba(255, 215, 94, 0.2); }
+.pool-strip.set.winner { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.pool-strip.set.out, .pool-cards .seat-panel.out { opacity: 0.45; }
+.pool-cards .seat-panel .out-mark { flex: none; margin-left: 4px; color: #ff8a80; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
 .small .pc-ball.eight { margin-left: 4px; }
 
 /* The power cue on the left: drag it down (--pull 0 to 1), let go to shoot. */

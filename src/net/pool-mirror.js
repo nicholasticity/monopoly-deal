@@ -9,6 +9,9 @@ export class PoolMirror extends MirrorGame {
     this.kind = 'pool';
     this.state = {
       kind: 'pool',
+      mode: '8ball',
+      sets: null,
+      out: this.state.players.map(() => false),
       players: this.state.players.map(({ id, memberId, name, isHuman, tag }) => ({ id, memberId, name, isHuman, tag, team: id % 2 })),
       balls: [],
       groups: [null, null],
@@ -25,6 +28,11 @@ export class PoolMirror extends MirrorGame {
 
   apply(snap) {
     const { state } = this;
+    // Own sets: everyone is their own side.
+    if (snap.mode === 'sets' && state.mode !== 'sets') for (const p of state.players) p.team = p.id;
+    state.mode = snap.mode ?? '8ball';
+    state.sets = snap.sets ?? null;
+    state.out = snap.out ?? state.players.map(() => false);
     for (const key of ['balls', 'groups', 'current', 'phase', 'ballInHand', 'shots', 'shot', 'last']) state[key] = snap[key];
     state.winners = snap.winners.map((id) => state.players[id]);
     state.winner = state.winners[0] ?? null;
