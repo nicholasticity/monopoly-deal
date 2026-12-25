@@ -73,6 +73,13 @@ const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallB
 // Decisions everyone makes at the same time (Bingo grids, Wordle guesses, Sudoku
 // numbers, Doodle guesses): each player sees only their own clock.
 const TOGETHER = new Set(['arrange', 'guess', 'cell', 'answer']);
+// What a player is told when the clock runs out on a decision, where it isn't the bot
+// answering for them. Pool: no bot shoots for you; the shot is lost as a foul (the
+// engine says so to everyone), and after two in a row your shots pass the same way
+// until you're back.
+const LAPSES = {
+  shot: { once: null, away: (name) => `${name} ran out of time twice, so their shots go to the other side as fouls until they’re back.` },
+};
 
 // Names end up in the HTML of other players' screens, so keep them plain.
 export function cleanName(raw) {
@@ -751,10 +758,11 @@ export class Room {
         if (m.pending !== req) return;
         // A slow answer to a side prompt is covered once; a missed turn, or two
         // misses in a row, means they've stepped away.
+        const lapse = LAPSES[kind];
         if (kind === 'turn' || ++m.misses >= 2) {
           m.away = true;
-          this.system(`${m.name} ran out of time — a bot is playing for them until they’re back.`);
-        } else {
+          this.system(lapse ? lapse.away(m.name) : `${m.name} ran out of time — a bot is playing for them until they’re back.`);
+        } else if (!lapse) {
           m.conn?.send({ type: 'toast', text: 'Time’s up — the bot answered that one for you.', kind: 'warn' });
         }
         this.delegate(m);
@@ -948,12 +956,19 @@ class SeatController {
     return this.room.ask(this.m, 'guess', { round: game.state.round }, () => this.m.ai.chooseGuess(game, me), (v) => (typeof v === 'string' ? v.slice(0, 5) : null));
   }
 
-  // Pool. The engine checks the shot and the cue ball's place, and has the bot shoot if
-  // they won't do.
+  // Pool. The engine checks the shot and the cue ball's place. Out of time, or away, no
+  // bot shoots for them: the answer is { timeout: true }, a foul that passes the turn
+  // with ball in hand.
   chooseShot(game, me, args) {
     const num = (x) => (typeof x === 'number' ? x : NaN);
     const parse = (v) => (v && typeof v === 'object' ? { dx: num(v.dx), dy: num(v.dy), power: num(v.power), spin: v.spin ? { x: num(v.spin.x), y: num(v.spin.y) } : null, cue: v.cue ? { x: num(v.cue.x), y: num(v.cue.y) } : null } : null);
-    return this.room.ask(this.m, 'shot', args, () => this.m.ai.chooseShot(game, me, args), parse);
+    // Away, the turn passes after a moment, as long as a bot would take to shoot (so two
+    // players both away don't pass it back and forth at once).
+    const lapse = async () => {
+      if (this.m.away) await sleep(Math.max(50, 3000 * this.room.timeScale));
+      return { timeout: true };
+    };
+    return this.room.ask(this.m, 'shot', args, lapse, parse);
   }
 
   stopGuess() {

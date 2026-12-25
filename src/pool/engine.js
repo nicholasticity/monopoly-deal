@@ -2,8 +2,11 @@
 // (events, sync, ask, abort), so the view, server and HUD can drive it.
 // Controllers answer chooseShot(game, me, { ballInHand }) with { dx, dy, power,
 // spin?, cue? }: the cue ball's direction and power (0–1), where the cue strikes it
-// ({ x, y } off centre, see physics.js), and with ball in hand where to put it. The engine runs the shot (physics.js) and keeps it in state.shot, so a view can
-// replay it from the same positions while the engine waits for it to finish.
+// ({ x, y } off centre, see physics.js), and with ball in hand where to put it. The
+// engine runs the shot (physics.js) and keeps it in state.shot, so a view can replay it
+// from the same positions while the engine waits for it to finish. Online, a player
+// whose shot clock runs out answers { timeout: true }: a foul, so the turn passes with
+// ball in hand (on the break, the next player breaks instead).
 import { GameAborted } from '../game/engine.js';
 import { simulate, spinOf, STROKE_MS } from './physics.js';
 import * as R from './rules.js';
@@ -114,11 +117,31 @@ export class PoolGame {
     const { state } = this;
     const hand = state.ballInHand;
     const shot = await this.ask(p.controller.chooseShot(this, p, { ballInHand: hand }));
+    if (shot?.timeout) return { timeout: true };
     const ok = shot && Number.isFinite(shot.dx) && Number.isFinite(shot.dy) && (shot.dx !== 0 || shot.dy !== 0) && Number.isFinite(shot.power);
     const placed = !hand || (shot?.cue && Number.isFinite(shot.cue.x) && Number.isFinite(shot.cue.y) && R.canPlace(state.balls, shot.cue.x, shot.cue.y, hand));
     if (ok && placed) return { dx: shot.dx, dy: shot.dy, power: Math.max(0.03, Math.min(1, shot.power)), spin: spinOf(shot.spin), cue: hand ? shot.cue : null };
     const cue = hand ? (placed ? shot.cue : placeCue(this, p, hand, this.rng)) : null;
     return { ...planShot(this, p, cue, this.rng), cue };
+  }
+
+  // Out of time: a foul with no shot. The turn passes with ball in hand anywhere, or on
+  // the break, the next player breaks.
+  async timedOut(p) {
+    const { state } = this;
+    const brk = state.shots === 0;
+    state.current = (state.current + 1) % state.players.length;
+    state.ballInHand = brk ? 'kitchen' : 'anywhere';
+    const next = this.current;
+    state.last = 'Foul: ran out of time';
+    if (brk) {
+      this.log(`${p.name} ${verb(p, 'runs', 'run')} out of time, so ${next.name} ${verb(next, 'breaks', 'break')}.`, 'warn');
+      this.toast(`${p.name} ran out of time. ${next.name} ${verb(next, 'breaks', 'break')}.`, 'warn');
+    } else {
+      this.log(`Foul by ${p.name}: ran out of time. ${next.name} ${verb(next, 'has', 'have')} ball in hand.`, 'warn');
+      this.toast(`Time’s up: foul by ${p.name}. Ball in hand for ${next.name}.`, 'warn');
+    }
+    await this.sync(0);
   }
 
   async takeShot() {
@@ -128,7 +151,9 @@ export class PoolGame {
     state.phase = 'aim';
     this.emit('turn', { player: p, what: 'shot' });
     await this.sync(0);
-    const { dx, dy, power, spin, cue } = await this.chooseShot(p);
+    const chosen = await this.chooseShot(p);
+    if (chosen.timeout) return this.timedOut(p);
+    const { dx, dy, power, spin, cue } = chosen;
     const cueBall = state.balls.find((b) => b.id === 0);
     if (cue) Object.assign(cueBall, { x: cue.x, y: cue.y, potted: false });
     const brk = state.shots === 0;
