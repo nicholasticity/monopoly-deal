@@ -256,7 +256,9 @@ export class DiceView extends TableView {
   diceHTML(p, i, state) {
     if (p.out) return '';
     const reveal = state.phase === 'reveal' && state.bid;
-    const shown = p.dice.length === p.count ? p.dice : [];
+    // Solo, the game holds everyone's dice: only yours show until the cups come up.
+    const visible = reveal || (i === this.seat && p.isHuman);
+    const shown = visible && p.dice.length === p.count ? p.dice : [];
     const out = [];
     for (let j = 0; j < p.count; j++) {
       const face = shown[j] ?? 0;
