@@ -1,10 +1,19 @@
 // Voice chat for online rooms. Everyone in voice sends their microphone straight to
 // everyone else in it (WebRTC); the room server only passes the connection offers
 // along. Browsers allow the microphone on https pages and on localhost only.
+// Two players whose networks won't let their phones reach each other (some mobile and
+// office networks) hear each other through the room server instead (see relay-audio.js),
+// a little later, until a direct connection works.
+import { RATE, WORKLET, encode, decode, packOut, unpackIn } from './relay-audio.js';
+
 const TALKING_LEVEL = 0.02; // loudness (RMS of the waveform) that counts as talking
 const TALKING_HOLD_MS = 350; // keeps the light on through short pauses
 const GATHER_MS = 2500; // longest wait for network routes before sending an offer
 const REDIAL_MS = [2000, 5000, 10000]; // waits before calling again after a failure
+// How long two players get to connect directly before their voices go through the room
+// server instead, and the sound held back on arrival to smooth out the network.
+const RELAY_AFTER_MS = 5000;
+const RELAY_BUFFER_S = 0.1;
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
 // Android switches the whole phone to its phone-call sound while a page holds the
@@ -42,9 +51,10 @@ function audioSender(pc) {
 }
 
 export class VoiceChat {
-  // send(type, data) goes to the room server.
-  constructor(send) {
+  // send(type, data) goes to the room server; sendBinary(bytes) carries relayed voice.
+  constructor(send, sendBinary = () => {}) {
     this.send = send;
+    this.sendBinary = sendBinary;
     // Runs whenever who's in voice, muted or talking changes.
     this.onChange = () => {};
     // A problem worth telling the player about.
@@ -66,6 +76,13 @@ export class VoiceChat {
     this.peers = new Map(); // member id -> { id, sid, pc, audio, meter }
     this.failures = new Map(); // member id -> { n, at }: failed calls in a row, next try
     this.talking = new Set();
+    // Through the room server: when each other member was first in voice with us, who we
+    // send to that way, our microphone's tap, and the sound we get from each that way.
+    this.seen = new Map(); // member id -> time
+    this.relayTargets = [];
+    this.relayNoted = new Set();
+    this.tap = null;
+    this.heard = new Map(); // member id -> { next, gain, meter }
     this.unlock = () => this.resume();
   }
 
@@ -106,6 +123,7 @@ export class VoiceChat {
     this.watchMic(stream.getAudioTracks()[0]);
     if (callSoundMode) this.onMicTaken();
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.tapModule = null;
     this.selfMeter = this.meter(stream);
     this.timer = setInterval(() => this.listen(), 100);
     // Browsers hold back sound until the page is tapped, which may not have happened
@@ -123,6 +141,12 @@ export class VoiceChat {
     const hadMic = this.stream.getAudioTracks().length > 0;
     this.micTurn++;
     for (const id of [...this.peers.keys()]) this.hangUp(id);
+    this.stopTap();
+    for (const h of this.heard.values()) h.gain.disconnect();
+    this.heard.clear();
+    this.seen.clear();
+    this.relayTargets = [];
+    this.relayNoted.clear();
     for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
     this.muted = false;
@@ -220,9 +244,17 @@ export class VoiceChat {
   reconcile() {
     const others = this.stream ? this.members.filter((m) => m.voice && m.id !== this.selfId).map((m) => m.id) : [];
     const inVoice = new Set(others);
+    const now = Date.now();
+    for (const id of inVoice) if (!this.seen.has(id)) this.seen.set(id, now);
+    for (const id of [...this.seen.keys()]) {
+      if (inVoice.has(id)) continue;
+      this.seen.delete(id);
+      this.relayNoted.delete(id);
+      this.heard.get(id)?.gain.disconnect();
+      this.heard.delete(id);
+    }
     for (const id of [...this.peers.keys()]) if (!inVoice.has(id)) this.hangUp(id);
     for (const id of [...this.failures.keys()]) if (!inVoice.has(id)) this.failures.delete(id);
-    const now = Date.now();
     for (const id of inVoice) {
       const f = this.failures.get(id);
       // Only the lower member id of each pair calls, so two offers never cross.
@@ -322,14 +354,18 @@ export class VoiceChat {
     this.failures.set(peer.id, { n, at: Date.now() + (wait ?? 0) });
     if (wait != null) {
       setTimeout(() => this.reconcile(), wait);
-    } else {
+    } else if (this.tapFailed) {
+      // Nor through the room server (this browser can't): say so.
       const name = this.members.find((m) => m.id === peer.id)?.name ?? 'another player';
       this.onNotice(`Voice chat couldn’t connect to ${name}. One of your networks may be blocking it.`);
     }
   }
 
   meter(stream) {
-    const source = this.ctx.createMediaStreamSource(stream);
+    return this.meterOn(this.ctx.createMediaStreamSource(stream));
+  }
+
+  meterOn(source) {
     const analyser = this.ctx.createAnalyser();
     // About 90 ms of sound, so each check (every 100 ms) hears nearly all of it.
     analyser.fftSize = 4096;
@@ -351,10 +387,108 @@ export class VoiceChat {
     };
     if (!this.muted) check(this.selfId, this.selfMeter);
     for (const [id, peer] of this.peers) check(id, peer.meter);
+    for (const [id, h] of this.heard) check(id, h.meter);
+    this.updateRelay();
     if (talking.size !== this.talking.size || [...talking].some((id) => !this.talking.has(id))) {
       this.talking = talking;
       this.onChange();
     }
+  }
+
+  // ---------- through the room server ----------
+
+  directly(id) {
+    return this.peers.get(id)?.pc.connectionState === 'connected';
+  }
+
+  // Who we send our voice to through the room server: everyone in voice with us that we
+  // still aren't connected to directly a while after they joined.
+  updateRelay() {
+    if (!this.stream) return;
+    const now = Date.now();
+    const targets = [...this.seen].filter(([id, at]) => now - at > RELAY_AFTER_MS && !this.directly(id)).map(([id]) => id);
+    this.relayTargets = targets;
+    for (const id of targets) {
+      if (this.relayNoted.has(id)) continue;
+      this.relayNoted.add(id);
+      const name = this.members.find((m) => m.id === id)?.name ?? 'another player';
+      this.onNotice(`Your phone couldn’t reach ${name}’s directly, so voice between you goes through the game’s server, slightly delayed.`, 'info');
+    }
+    const track = this.stream.getAudioTracks()[0];
+    const live = targets.length > 0 && !this.muted && track?.readyState === 'live';
+    if (this.tap && (!live || this.tap.track !== track)) this.stopTap();
+    if (live && !this.tap) this.startTap(track);
+  }
+
+  // Taps the microphone for the room server (see relay-audio.js).
+  async startTap(track) {
+    const ctx = this.ctx;
+    if (this.tapping || this.tapFailed || !ctx) return;
+    this.tapping = true;
+    try {
+      if (!this.tapModule) {
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+        this.tapModule = ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+      }
+      await this.tapModule;
+      if (this.ctx !== ctx || this.tap || this.stream?.getAudioTracks()[0] !== track || track.readyState !== 'live') return;
+      const source = ctx.createMediaStreamSource(new MediaStream([track]));
+      const node = new AudioWorkletNode(ctx, 'relay-tap');
+      // The tap only runs while it's part of what's played: at no volume.
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      source.connect(node);
+      node.connect(sink);
+      sink.connect(ctx.destination);
+      const state = { pred: 0, index: 0 };
+      node.port.onmessage = (e) => {
+        if (this.relayTargets.length && !this.muted) this.sendBinary(packOut(this.relayTargets, encode(e.data, state)));
+      };
+      this.tap = { track, source, node, sink };
+    } catch (e) {
+      console.warn('[voice] can’t send voice through the server', e);
+      this.tapFailed = true;
+    } finally {
+      this.tapping = false;
+    }
+  }
+
+  stopTap() {
+    const tap = this.tap;
+    if (!tap) return;
+    this.tap = null;
+    tap.node.port.onmessage = null;
+    tap.source.disconnect();
+    tap.node.disconnect();
+    tap.sink.disconnect();
+  }
+
+  // A piece of someone's voice through the room server: queued to play just after the
+  // one before it, a moment behind to ride out the network's ups and downs.
+  hear(buf) {
+    const msg = unpackIn(buf);
+    const ctx = this.ctx;
+    if (!msg || !this.stream || !ctx || ctx.state === 'closed') return;
+    if (!this.seen.has(msg.from) || this.directly(msg.from)) return;
+    const samples = decode(msg.piece);
+    if (!samples.length) return;
+    let h = this.heard.get(msg.from);
+    if (!h) {
+      const gain = ctx.createGain();
+      gain.connect(ctx.destination);
+      h = { next: 0, gain, meter: this.meterOn(gain) };
+      this.heard.set(msg.from, h);
+    }
+    const b = ctx.createBuffer(1, samples.length, RATE);
+    b.getChannelData(0).set(samples);
+    const src = ctx.createBufferSource();
+    src.buffer = b;
+    src.connect(h.gain);
+    const now = ctx.currentTime;
+    // Starting, or fallen behind (a gap), or too far ahead (sound piled up): start afresh.
+    if (h.next < now + 0.01 || h.next > now + 0.5) h.next = now + RELAY_BUFFER_S;
+    src.start(h.next);
+    h.next += b.duration;
   }
 
   // Sound held back until a tap, or stopped while the page was in the background

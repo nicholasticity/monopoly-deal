@@ -149,8 +149,10 @@ connection details and never carries any audio.
 - Coming back to the game from another app or tab picks the sound, voice and music up
   again at once, and reconnects if the phone dropped the connection meanwhile. (iPhones
   pause a page's sound and microphone in the background; Android usually keeps them going.)
-- Some networks (strict office or mobile ones) block direct connections, and voice then says
-  it couldn't connect to someone. A TURN server can relay the audio for them: set
+- Some networks (strict office or mobile ones) block direct connections. If two players
+  aren't connected directly 5 seconds after both are in voice, their voices go through the
+  game's own server instead (16 kHz, about 64 kbit/s each way, roughly 0.1 to 0.3 s behind),
+  until a direct connection works. A TURN server can relay the audio as well: set
   `ICE_SERVERS` on the server to a JSON list of servers, for example
 
   ```bash

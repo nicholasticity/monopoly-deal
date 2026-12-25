@@ -582,6 +582,23 @@ export class Room {
     target.conn?.send({ type: 'rtc', from: m.id, data: { sid: data.sid.slice(0, 40), sdp: { type: sdp.type, sdp: sdp.sdp } } });
   }
 
+  // Voice for two members in voice chat whose phones can't connect directly: a piece of
+  // sound ([n][n × uint16 member id][piece]) passed to each member it names, marked
+  // with who it's from ([uint16 member id][piece]).
+  relayVoice(m, buf) {
+    if (!m.voice || m.voice === 'muted' || buf.length < 3) return;
+    const n = buf[0];
+    const start = 1 + n * 2;
+    if (n < 1 || n > 8 || buf.length <= start) return;
+    const out = Buffer.allocUnsafe(2 + buf.length - start);
+    out.writeUInt16LE(m.id, 0);
+    buf.copy(out, 2, start);
+    for (let i = 0; i < n; i++) {
+      const target = this.member(buf.readUInt16LE(1 + i * 2));
+      if (target && target !== m && target.voice && !target.left) target.conn?.sendVoice?.(out);
+    }
+  }
+
   back(m) {
     if (!m.away || m.left) return;
     m.away = false;

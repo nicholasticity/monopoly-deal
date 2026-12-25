@@ -19,6 +19,8 @@ export class Connection {
     this.timer = null;
     this.onOpen = () => {};
     this.onMessage = () => {};
+    // Relayed voice (an ArrayBuffer).
+    this.onBinary = () => {};
     // 'open' | 'reconnecting' | 'failed'
     this.onStatus = () => {};
   }
@@ -26,6 +28,7 @@ export class Connection {
   open() {
     if (this.closed) return;
     const ws = new WebSocket(this.url);
+    ws.binaryType = 'arraybuffer';
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;
@@ -34,6 +37,7 @@ export class Connection {
       this.onOpen();
     };
     ws.onmessage = (e) => {
+      if (typeof e.data !== 'string') return this.onBinary(e.data);
       let msg;
       try {
         msg = JSON.parse(e.data);
@@ -93,6 +97,11 @@ export class Connection {
 
   send(type, data = {}) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type, ...data }));
+  }
+
+  // Relayed voice; dropped while the connection is behind (late sound is no use).
+  sendBinary(bytes) {
+    if (this.ws?.readyState === WebSocket.OPEN && this.ws.bufferedAmount < 32 * 1024) this.ws.send(bytes);
   }
 
   close() {

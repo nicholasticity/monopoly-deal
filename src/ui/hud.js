@@ -168,6 +168,7 @@ export class Hud {
     this.logEl = $('#log-list');
     this.statusEl = $('#status');
     this.toastsEl = $('#toasts');
+    this.lowToastsEl = $('#toasts-low');
     this.previewEl = $('#preview');
     this.controlsEl = $('#turn-controls');
     this.playsEl = $('#plays');
@@ -465,11 +466,13 @@ export class Hud {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
-  toast(text, kind = 'info', ms = 2800) {
+  // place: 'low' for notes that shouldn't cover the players' names at the top.
+  toast(text, kind = 'info', ms = 2800, place) {
     const t = el('div', `toast ${kind}`);
     t.textContent = PLAYING_CARD_GAMES.has(this.game) ? restyle(text) : text;
-    this.toastsEl.appendChild(t);
-    while (this.toastsEl.childElementCount > 3) this.toastsEl.firstChild.remove();
+    const box = place === 'low' ? this.lowToastsEl : this.toastsEl;
+    box.appendChild(t);
+    while (box.childElementCount > 3) box.firstChild.remove();
     setTimeout(() => t.classList.add('out'), ms);
     setTimeout(() => t.remove(), ms + 500);
   }
