@@ -55,6 +55,8 @@ export class RoomMusic {
     this.ready = false;
     this.loadedKey = null;
     this.tries = 0;
+    // No player until then (see refresh).
+    this.holdUntil = 0;
     this.onChange = () => {};
     this.build();
     this.tick = setInterval(() => this.sync(), TICK_MS);
@@ -300,6 +302,7 @@ export class RoomMusic {
   // Keeps this player to the room's song and place.
   async sync() {
     const cur = this.current;
+    if (Date.now() < this.holdUntil) return;
     if (!this.on || !cur) {
       if (this.ready && !cur) this.player.stopVideo();
       this.loadedKey = null;
@@ -360,6 +363,23 @@ export class RoomMusic {
     }
   }
 
+  // Voice chat just let go of the microphone on an Android phone. A song that started
+  // while the phone was in its call sound stays tinny until the player has been gone
+  // long enough (ms) for the phone to close that sound, so close it and start a new one
+  // then, at the room's place.
+  refresh(ms) {
+    if (!this.player || this.player === 'loading') return;
+    const playing = this.ready && this.state.playing && this.current && !this.muted && this.volume > 0;
+    this.player.destroy?.();
+    this.player = null;
+    this.ready = false;
+    this.loadedKey = null;
+    this.holdUntil = Date.now() + ms;
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => this.sync(), ms + 50);
+    if (playing) this.toast('The music stops for a few seconds while your phone switches back from call sound.', 'info');
+  }
+
   // The page is back from the background: catch up with the room straight away.
   wake() {
     this.tries = 0;
@@ -387,6 +407,7 @@ export class RoomMusic {
 
   destroy() {
     clearInterval(this.tick);
+    clearTimeout(this.refreshTimer);
     if (this.player && this.player !== 'loading') this.player.destroy?.();
     this.player = null;
     this.el.remove();

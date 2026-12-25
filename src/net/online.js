@@ -26,8 +26,8 @@ import * as BingoUI from '../ui/bingo.js';
 import * as WordleUI from '../ui/wordle.js';
 import { ChatPanel } from '../ui/chat.js';
 import { Lobby } from '../ui/lobby.js';
-import { cueLog } from '../ui/sound.js';
-import { VoiceChat, voiceSupported } from './voice.js';
+import { cueLog, sound } from '../ui/sound.js';
+import { VoiceChat, voiceSupported, CALL_SOUND_CLOSE_MS } from './voice.js';
 import { RoomMusic } from './music.js';
 import { TRICK_GAMES, TIMEOUTS } from '../game/settings.js';
 
@@ -120,6 +120,12 @@ export class OnlineSession {
     // Phones may stop the microphone while the game is in the background: back into
     // voice on return (if the browser still allows the microphone without asking).
     this.voice.onLost = () => sessionStorage.setItem(VOICE_KEY, '1');
+    // On Android the phone leaves its call sound, but sound that started during it stays
+    // tinny until restarted (see callSoundMode in voice.js).
+    this.voice.onMicReleased = () => {
+      sound.refresh(CALL_SOUND_CLOSE_MS);
+      if (!this.closed) this.music.refresh(CALL_SOUND_CLOSE_MS);
+    };
     // Back from another app or tab. Phones may have paused the sound or dropped the
     // connection meanwhile, so pick it all up again at once.
     this.onVisible = () => {
@@ -553,7 +559,7 @@ export class OnlineSession {
       ],
       { below: true },
     );
-    if (pick === 'mute') this.voice.setMuted(!this.voice.muted);
+    if (pick === 'mute') await this.voice.setMuted(!this.voice.muted);
     else if (pick === 'leave') {
       this.voice.leave();
       sessionStorage.removeItem(VOICE_KEY);
@@ -561,10 +567,11 @@ export class OnlineSession {
   }
 
   // The M key.
-  toggleMute() {
+  async toggleMute() {
     if (!this.voice.active) return;
-    this.voice.setMuted(!this.voice.muted);
-    this.hud.toast(this.voice.muted ? 'Mic muted' : 'Mic on', 'info', 1200);
+    const muted = !this.voice.muted;
+    await this.voice.setMuted(muted);
+    if (this.voice.active && this.voice.muted === muted) this.hud.toast(muted ? 'Mic muted' : 'Mic on', 'info', 1200);
   }
 
   // auto: rejoining after a reload, so stay quiet if it doesn't work.
