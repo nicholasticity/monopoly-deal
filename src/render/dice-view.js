@@ -219,7 +219,7 @@ export class DiceView extends TableView {
     setBox(panel.el, r);
     const mine = zi === 0;
     panel.el.classList.toggle('me', mine);
-    panel.el.classList.toggle('active', state.phase === 'bid' && state.current === i);
+    panel.el.classList.toggle('active', state.phase === 'bid' && state.caller == null && state.current === i);
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('out', !!p.out);
@@ -303,6 +303,9 @@ export class DiceView extends TableView {
       if (!bid) {
         label = state.current === this.seat && state.players[this.seat]?.isHuman ? 'Your opening bid' : `${name(state.current)} opens the bidding`;
         big = '<span class="db-empty">?</span>';
+      } else if (state.caller != null) {
+        label = `${name(state.caller)} ${verb(state.caller, 'calls', 'call')} liar!`;
+        big = bidHTML(bid);
       } else {
         label = `${name(bid.by)} ${verb(bid.by, 'bids', 'bid')}`;
         big = bidHTML(bid);

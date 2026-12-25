@@ -61,6 +61,8 @@ export function diceStatus(state, seat) {
   const name = (i) => (i === seat && human ? 'You' : `<b>${esc(state.players[i]?.name ?? '')}</b>`);
   if (state.phase === 'over') return { text: `${name(state.winners[0]?.id)} won`, mine: false };
   if (state.phase === 'roll') return { text: `Round ${state.round} · everyone rolls`, mine: false };
+  // Liar! called: the cups are about to come up.
+  if (state.phase === 'bid' && state.caller != null && state.bid) return { text: `${state.caller === seat && human ? 'You call' : `${name(state.caller)} calls`} liar on ${bidText(state.bid)}!`, mine: false };
   if (state.phase === 'bid') {
     const mine = state.current === seat && human;
     if (mine) return { text: state.bid ? `<b>Your turn</b> · bid more than ${bidText(state.bid)}, or call <b>Liar!</b>` : '<b>Your turn</b> · open the bidding', mine };
