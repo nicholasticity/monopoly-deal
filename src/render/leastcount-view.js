@@ -5,7 +5,8 @@
 // (they lift), then tap the deck or a card of the last throw; or press Show. After a
 // Show everyone's hand is laid out under their bar.
 import { TrickView } from './trick-view.js';
-import { RATIO, TRAY_PAD, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, markPresence } from './pill.js';
+import { RATIO, TRAY_PAD, div, setBox, clamp, r1 } from './view.js';
 import { LEASTCOUNT_BACK } from './textures.js';
 import { rankName } from './deck-style.js';
 import { handTotal, isZero, throwKind, value } from '../leastcount/rules.js';
@@ -174,9 +175,7 @@ export class LeastCountView extends TrickView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const dealer = state.dealer === i && state.phase !== 'over' ? '<span class="den-pill" title="Deals this round">Dealer</span>' : '';
     const open = OPEN.has(state.phase);
     const called = state.caller === i && open ? `<span class="den-pill lc-called${state.caught ? ' caught' : ''}">${state.caught ? 'Caught' : 'Show'}</span>` : '';
@@ -184,7 +183,7 @@ export class LeastCountView extends TrickView {
     const worth = open && p.total != null ? p.total : mine && p.isHuman && state.phase === 'turn' ? handTotal(p.hand, state.wild) : null;
     const worthChip = worth == null ? '' : `<span class="chip lc-worth" title="What the hand is worth">= ${worth}</span>`;
     const count = mine && p.isHuman ? '' : `<span class="chip" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}${dealer}${called}<span class="chips">${worthChip}${count}<span class="chip score" title="Points so far (fewest wins)">${p.score}<small> pts</small></span></span>`;
+    const html = pillHead(p, { mine, extra: `${dealer}${called}`, chips: `${worthChip}${count}<span class="chip score" title="Points so far (fewest wins)">${p.score}<small> pts</small></span>` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
@@ -255,8 +254,9 @@ export class LeastCountView extends TrickView {
     this.actionsEl.classList.toggle('hidden', !on);
     if (!on) return;
     const bar = this.geo.panels[0];
+    const { actionSpan: row } = this.geo;
     const h = 40;
-    setBox(this.actionsEl, { x: bar.x, y: bar.y - h - 6, w: bar.w, h });
+    setBox(this.actionsEl, { x: row.x, y: bar.y - h - 6, w: row.w, h });
     const cards = me.hand.filter((c) => this.picked.has(c.id));
     const kind = throwKind(cards);
     const worth = cards.reduce((s, c) => s + value(c, state.wild), 0);

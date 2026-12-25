@@ -4,10 +4,9 @@
 // Typing happens here, on the keyboard or the on-screen one; a finished word goes
 // to the 'submit' handler (the human controller), which says whether it took it.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
 import { LENGTH, MAX_GUESSES, isWord, letterMarks } from '../wordle/rules.js';
 
-// Widest an opponent's bar gets on wide screens (px).
-const BAR_MAX = 300;
 // Biggest a letter square gets (px).
 const TILE_MAX = 64;
 const KEY_ROWS = ['qwertyuiop', 'asdfghjkl', '+zxcvbnm-'];
@@ -25,7 +24,7 @@ const dialogOpen = () => !!document.querySelector('#modal-layer > .modal-backdro
 export class WordleView extends TableView {
   constructor(container) {
     super(container);
-    this.root.classList.add('wordle');
+    this.root.classList.add('wordle', 'pills');
     for (const { spot, label } of Object.values(this.spots)) {
       spot.classList.add('hidden');
       label.classList.add('hidden');
@@ -191,7 +190,7 @@ export class WordleView extends TableView {
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
     const head = small ? 30 : 36;
-    // Opponents' bars are taller, for six rows of squares.
+    // Opponents' pills are taller, for their six rows of squares.
     const bar = small ? 44 : 52;
     const bottomGap = small ? 8 : 14;
 
@@ -199,17 +198,10 @@ export class WordleView extends TableView {
     const W = w - 2 * pad;
     // Wide screens: one row of bars, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
-    const cols = Math.max(1, portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k);
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    const bars = [];
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
-      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (bar + gap), w: colW, h: bar });
-    }
-    const oppBottom = top + Math.ceil(k / cols) * (bar + gap) - gap;
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
 
     // The keyboard: ten keys across at most 560px, a little taller than wide.
     const kbW = Math.min(W, 560);
@@ -230,7 +222,7 @@ export class WordleView extends TableView {
     // Centred in its room, but kept close under your bar.
     const by = boardTop + Math.max(0, Math.min((room - bh) / 2, 24));
     const board = { x: x0 + (W - bw) / 2, y: by, w: bw, h: bh, tile: T, gap: tg };
-    const meW = Math.min(W, Math.max(bw, 340));
+    const meW = pillW;
     const me = { x: x0 + (W - meW) / 2, y: by - gap - head, w: meW, h: head };
 
     // The status row (tall screens) sits just above the keyboard.
@@ -289,14 +281,12 @@ export class WordleView extends TableView {
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('wbar', !mine);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const live = state.phase === 'guess';
     const how = p.solved ? '<span class="chip got">✓ Got it</span>' : live && p.done ? '<span class="chip out">✗ Out</span>' : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Words won">★ ${p.score}</span>`;
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${how}${clockChip}${score}</span>`;
+    const html = pillHead(p, { mine, chips: `${how}${clockChip}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;

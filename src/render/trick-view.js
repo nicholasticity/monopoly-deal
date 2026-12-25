@@ -1,8 +1,9 @@
 // The Call Bridge table (and Judgement's), built on the Monopoly Deal one: a header bar
 // per player (score, tricks won of the bid), the trick in the middle with each card in
 // front of whoever played it, and the local hand along the bottom.
-import { TableView, RATIO, TRAY_PAD, TRAY_GAP, AVATARS, div, setBox, offsetIn, clamp, r1, esc } from './view.js';
+import { TableView, RATIO, TRAY_PAD, TRAY_GAP, AVATARS, div, setBox, offsetIn, clamp, r1 } from './view.js';
 import { cardImageURL, PLAYING_BACK } from './textures.js';
+import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
 import { SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, suitLook } from './deck-style.js';
 import { legalCards, trickWinner, bidState } from '../callbridge/rules.js';
@@ -10,8 +11,6 @@ import { bidState as exactBidState } from '../judgement/rules.js';
 
 // Phases where someone is deciding something.
 const DECIDING = new Set(['trump', 'bid', 'play']);
-// Widest an opponent's header bar gets on wide screens (px).
-const BAR_MAX = 300;
 // A hand fans out in one row while each card shows at least this much of its width;
 // past that it takes two rows, the back one showing this much of each card's height.
 const ONE_ROW = 0.3;
@@ -32,7 +31,7 @@ export class TrickView extends TableView {
   // back: the card back to deal with (Judgement's has its own name on it).
   constructor(container, { back = PLAYING_BACK } = {}) {
     super(container);
-    this.root.classList.add('tricks');
+    this.root.classList.add('tricks', 'pills');
     this.back = back;
     this.backURL = cardImageURL(back);
     for (const { spot, label } of Object.values(this.spots)) {
@@ -114,20 +113,16 @@ export class TrickView extends TableView {
 
     const W = w - 2 * pad;
     const meBottom = portrait ? trayTop - ins.bottom : trayTop - gap;
-    const meW = portrait ? W : Math.min(W, 560);
+    // One width for every pill, yours included.
+    const pillW = pillWidth(small, W);
+    const meW = pillW;
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
-    // Wide screens: one row of bars, or two once there are more than four opponents
+    // Wide screens: one row of pills, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
-    const cols = portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k;
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = (w - (inRow * colW + (inRow - 1) * gap)) / 2;
-      panels.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (head + gap), w: colW, h: head });
-    }
-    const oppBottom = top + Math.ceil(k / cols) * (head + gap) - gap;
+    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW });
+    panels.push(...rowsOf.bars);
+    const oppBottom = rowsOf.bottom;
 
     // The trick: cards on an ellipse round the middle, the local player's at the bottom
     // and the rest clockwise in turn order.
@@ -147,7 +142,10 @@ export class TrickView extends TableView {
     const deck = { x: trick.x, y: trick.y, w: tw * 0.9 };
     // Prompts dock above your panel, so your bid and tricks stay in view.
     const dock = h - panels[0].y;
-    this.geo = { portrait, head, side: 0, lead: head, inner, panels, deck, discard: deck, hand, trick, dock };
+    // Prompts and buttons over your pill keep the room they had (the full width on phones).
+    const spanW = portrait ? W : Math.min(W, 560);
+    const actionSpan = { x: (w - spanW) / 2, w: spanW };
+    this.geo = { portrait, head, side: 0, lead: head, inner, panels, actionSpan, deck, discard: deck, hand, trick, dock };
     this.layoutKey = `tricks:${portrait ? 'tall' : 'wide'}:${n}:${rows}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
@@ -223,16 +221,15 @@ export class TrickView extends TableView {
     panel.el.classList.toggle('den', state.den === i);
     panel.el.classList.toggle('compact', r.w < 240);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const tricks = p.bid == null ? (p.won ? `${p.won}` : '–') : `${p.won}/${p.bid}`;
     // Judgement (kind 'judgement') wants the bid exactly, and has a dealer, not a den.
     const judgement = state.kind === 'judgement';
     const made = p.bid == null ? '' : (judgement ? exactBidState : bidState)(p.bid, p.won);
     const pill = judgement ? '<span class="den-pill" title="The dealer bids last">Dealer</span>' : '<span class="den-pill" title="The den calls trumps and leads first">Den</span>';
     const den = state.den === i ? pill : '';
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}${den}<span class="chips"><span class="chip score" title="Score">${p.score < 0 ? `−${-p.score}` : p.score}<small> pts</small></span><span class="chip tricks ${made}" title="Tricks won / bid"><i class="mini-card"></i>${tricks}</span></span>`;
+    const chips = `<span class="chip score" title="Score">${p.score < 0 ? `−${-p.score}` : p.score}<small> pts</small></span><span class="chip tricks ${made}" title="Tricks won / bid"><i class="mini-card"></i>${tricks}</span>`;
+    const html = pillHead(p, { mine, extra: den, chips });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;

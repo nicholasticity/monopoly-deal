@@ -1,16 +1,15 @@
-// The Sudoku table, built on the Monopoly Deal one but with no cards: a bar per
+// The Sudoku table, built on the Monopoly Deal one but with no cards: a pill per
 // opponent (how far they've got, and which cells they've filled as a tiny grid, without
-// the numbers), your bar with the same cells-filled count (marked You), the clock and
+// the numbers), your pill with the same cells-filled count, the clock and
 // your mistakes, your grid, and a number pad.
 // Picking happens here: tap a cell, then a number (or type it). A number goes to the
 // 'submit' handler (the human controller), which says whether it took it; the engine's
 // answer (in, or a mistake) comes back in the state. Pencil notes stay in this browser.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
 import { CELLS, PEERS, MAX_MISTAKES, rowOf, colOf, boxOf } from '../sudoku/rules.js';
 import { clock } from '../sudoku/engine.js';
 
-// Widest an opponent's bar gets on wide screens (px).
-const BAR_MAX = 300;
 // Biggest the grid gets (px).
 const BOARD_MAX = 620;
 // How long a wrong number stays up, in red (ms).
@@ -23,7 +22,7 @@ const dialogOpen = () => !!document.querySelector('#modal-layer > .modal-backdro
 export class SudokuView extends TableView {
   constructor(container) {
     super(container);
-    this.root.classList.add('sudoku');
+    this.root.classList.add('sudoku', 'pills');
     for (const { spot, label } of Object.values(this.spots)) {
       spot.classList.add('hidden');
       label.classList.add('hidden');
@@ -205,22 +204,17 @@ export class SudokuView extends TableView {
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
     const head = small ? 30 : 36;
+    // Opponents' pills are taller, for their tiny grids.
     const bar = small ? 44 : 52;
     const bottomGap = small ? 8 : 14;
 
     const x0 = pad;
     const W = w - 2 * pad;
-    const cols = Math.max(1, portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k);
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    const bars = [];
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
-      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (bar + gap), w: colW, h: bar });
-    }
-    const oppBottom = k ? top + Math.ceil(k / cols) * (bar + gap) - gap : top - gap;
+    // One width for every pill, yours included: a little wider here, for the counts and
+    // the tiny grid.
+    const pillW = Math.min(small ? (W - gap) / 2 : W, pillWidth(small, W) + 26);
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
     const below = portrait ? ins.bottom + 4 : 0;
@@ -250,7 +244,7 @@ export class SudokuView extends TableView {
       const pw = Math.min(W, Math.max(S, 320));
       padBox = { x: x0 + (W - pw) / 2, y: padY, w: pw, h: underH, key: keyH };
     }
-    const meW = Math.min(W, Math.max(S, 300));
+    const meW = pillW;
     const me = { x: board.x + (S - meW) / 2, y: board.y - gap - head, w: meW, h: head };
     if (beside) me.x = board.x;
 
@@ -341,25 +335,25 @@ export class SudokuView extends TableView {
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('sbar', !mine);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const status = p.solved ? '<span class="chip got">✓ Done</span>' : p.done ? '<span class="chip out">✗ Out</span>' : '';
     // Same count as everyone else (cells filled of the cells that started empty). Yours
-    // is on your own bar, marked You, and updates whenever the state does.
-    const yours = mine && p.isHuman;
+    // is on your own pill and updates whenever the state does.
     const progress = state.phase !== 'setup' && !p.solved
-      ? `<span class="chip sprog" title="Cells filled">${yours ? '<i>You</i>' : ''}${p.filled}/${state.empty}</span>`
+      ? `<span class="chip sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
       : '';
     const limit = state.limited ? `/${MAX_MISTAKES}` : '';
     const mistakes = state.phase === 'setup' ? '' : `<span class="chip smiss${p.mistakes ? ' some' : ''}" title="Mistakes">✕ ${p.mistakes}${mine ? limit : ''}</span>`;
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${status}${progress}${mistakes}${clockChip}</span>`;
+    const html = pillHead(p, { mine, chips: `${status}${progress}${mistakes}${clockChip}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
       panel.clockEl = panel.head.querySelector('.wclock');
     }
+    // The pill fills up, left to right, as they fill their grid (yours too).
+    const share = state.phase === 'setup' || !state.empty ? 0 : p.solved ? 1 : p.filled / state.empty;
+    panel.el.style.setProperty('--prog', `${Math.round(share * 1000) / 10}%`);
     // Opponents' filled cells as a tiny grid, without the numbers (online they're not sent).
     panel.mini.classList.toggle('hidden', mine);
     if (mine) return;
