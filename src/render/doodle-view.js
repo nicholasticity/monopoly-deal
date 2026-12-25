@@ -107,9 +107,12 @@ export class DoodleView extends TableView {
     this.overEl = div('dd-over hidden', this.paperEl);
 
     // The pens (for the drawer).
+    // The colours, then the pen sizes with undo and clear: on phones, a row each.
     this.toolsEl = div('dd-tools hidden', this.panelLayer);
+    const colorsEl = div('dd-colors', this.toolsEl);
+    const pensEl = div('dd-pens', this.toolsEl);
     this.swatches = COLORS.map((c, i) => {
-      const b = button(`dd-swatch${i === ERASER ? ' eraser' : ''}`, this.toolsEl, i === ERASER ? '⌫' : '', i === ERASER ? 'Rubber' : '');
+      const b = button(`dd-swatch${i === ERASER ? ' eraser' : ''}`, colorsEl, i === ERASER ? '⌫' : '', i === ERASER ? 'Rubber' : '');
       b.style.setProperty('--sw', c);
       b.addEventListener('click', () => {
         this.color = i;
@@ -118,15 +121,15 @@ export class DoodleView extends TableView {
       return b;
     });
     this.sizeBtns = SIZES.map((sz, i) => {
-      const b = button('dd-size', this.toolsEl, `<i style="--d: ${4 + i * 5}px"></i>`, ['Thin', 'Medium', 'Thick'][i]);
+      const b = button('dd-size', pensEl, `<i style="--d: ${4 + i * 5}px"></i>`, ['Thin', 'Medium', 'Thick'][i]);
       b.addEventListener('click', () => {
         this.penSize = i;
         this.layoutTools();
       });
       return b;
     });
-    button('dd-act', this.toolsEl, '↶', 'Undo').addEventListener('click', () => this.send([{ t: 'u' }]));
-    button('dd-act', this.toolsEl, '🗑', 'Clear').addEventListener('click', () => this.send([{ t: 'x' }]));
+    button('dd-act', pensEl, '↶', 'Undo').addEventListener('click', () => this.send([{ t: 'u' }]));
+    button('dd-act', pensEl, '🗑', 'Clear').addEventListener('click', () => this.send([{ t: 'x' }]));
 
     // The guesses so far, and your box.
     this.sideEl = div('dd-side hidden', this.panelLayer);
@@ -197,6 +200,14 @@ export class DoodleView extends TableView {
     return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer === this.seat;
   }
 
+  // The box takes typing all game long, except while you draw: before the drawing starts
+  // and between turns you can get your guess ready, and the keyboard needn't close.
+  get canType() {
+    const { state } = this.game ?? {};
+    if (!this.me?.isHuman || !state || state.phase === 'over') return false;
+    return !(state.drawer === this.seat && (state.phase === 'pick' || state.phase === 'draw'));
+  }
+
   get canGuess() {
     const { state } = this.game ?? {};
     return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer !== this.seat && !this.me.guessed;
@@ -256,7 +267,7 @@ export class DoodleView extends TableView {
   // shrink it (the table itself gets shorter than it was before you started typing).
   typingBand() {
     const { w, h } = this.size;
-    const typing = !!this.input && document.activeElement === this.input && this.canGuess;
+    const typing = !!this.input && document.activeElement === this.input && this.canType;
     if (!typing) {
       // How tall the table is with no keyboard up (not while you type in the chat).
       if (!document.activeElement?.matches?.('input, textarea') || this.tall?.w !== w) this.tall = { w, h };
@@ -338,6 +349,7 @@ export class DoodleView extends TableView {
 
   submitGuess() {
     const text = this.input.value.trim();
+    // Before the drawing starts the guess stays in the box, ready to send.
     if (!text || !this.canGuess) return;
     this.input.value = '';
     // Online, between one guess and the server asking for the next, it waits.
@@ -499,9 +511,12 @@ export class DoodleView extends TableView {
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = oppBottom + gap;
     const wordH = small ? 34 : 42;
-    // The pens: twelve colours, three sizes, undo and clear, on as many rows as they need.
+    // The pens: twelve colours, then three sizes, undo and clear. Side by side when there's
+    // room on a wide screen; otherwise the colours get their own row (or two).
     const btn = small ? 28 : 32;
-    const toolsW = small ? 12 * 27 + 5 * 33 : 12 * 31 + 5 * 37;
+    const colorsW = small ? 12 * 27 : 12 * 31;
+    const pensW = small ? 5 * 33 : 5 * 37;
+    const human = !!this.me?.isHuman;
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
     const band = this.typingBand();
@@ -514,7 +529,7 @@ export class DoodleView extends TableView {
     let clockBox = null;
     let typingWord = null;
     const wide = !band && !portrait && w >= 760;
-    const rowsFor = (width) => Math.max(1, Math.ceil(toolsW / Math.max(1, width)));
+    const rowsFor = (width) => (!portrait && colorsW + 12 + pensW <= width ? 1 : Math.ceil(colorsW / Math.max(1, width)) + 1);
     const toolsH = (rows) => rows * btn + (rows - 1) * 5 + 8;
     if (band) {
       ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
@@ -538,7 +553,8 @@ export class DoodleView extends TableView {
       const feedMin = small ? 64 : 110;
       const band = portrait ? Math.max(gap, ins.bottom) : gap;
       const end = h - pad;
-      const below = Math.max(formH, toolsH(rowsFor(W))) + gap + feedMin;
+      // Your box stays under the pens while you draw, so it's there all game long.
+      const below = human ? toolsH(rowsFor(W)) + gap + formH + gap + (small ? 44 : feedMin) : Math.max(formH, toolsH(rowsFor(W))) + gap + feedMin;
       const room = end - areaTop - wordH - gap - band - below;
       const pw = Math.max(160, Math.min(W, (room * WIDTH) / HEIGHT));
       const ph = (pw * HEIGHT) / WIDTH;
@@ -563,6 +579,7 @@ export class DoodleView extends TableView {
     this.root.style.setProperty('--side', '0px');
     this.root.classList.toggle('small', small);
     this.root.classList.toggle('dd-wide', wide);
+    this.root.classList.toggle('dd-pen-rows', rowsFor(tools.w) > 1);
     this.root.classList.toggle('dd-typing', !!band);
     this.root.classList.remove('bars');
     this.sizeCanvas();
@@ -606,7 +623,7 @@ export class DoodleView extends TableView {
     }
     if (!this.canDraw && this.pen) this.penUp();
     // Got it, or the turn's over: the table goes back to normal.
-    if (this.geo?.typing && !this.canGuess) this.refit();
+    if (this.geo?.typing && !this.canType) this.refit();
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutWord(state);
     this.layoutPaper(state);
@@ -716,7 +733,7 @@ export class DoodleView extends TableView {
 
   layoutTools() {
     if (!this.geo) return;
-    const on = !!this.game && this.canDraw;
+    const on = !!this.game && this.canDraw && !this.geo.typing;
     this.toolsEl.classList.toggle('hidden', !on);
     if (!on) return;
     const g = this.geo.tools;
@@ -729,18 +746,23 @@ export class DoodleView extends TableView {
   layoutSide(state) {
     const g = { ...this.geo.sideBox };
     // On tall screens the pens take the top of the space under the canvas.
-    if (!this.geo.wide && this.canDraw) {
+    if (!this.geo.wide && !this.geo.typing && this.canDraw) {
       const t = this.geo.tools.h + 8;
       g.y += t;
       g.h -= t;
     }
     setBox(this.sideEl, g);
-    const showForm = !!this.me?.isHuman && state.drawer !== this.seat && (state.phase === 'draw' || state.phase === 'pick');
+    // Your box is on screen the whole game, and takes typing whenever you aren't drawing.
+    const showForm = !!this.me?.isHuman && state.phase !== 'over';
     this.formEl.classList.toggle('hidden', !showForm);
-    const can = this.canGuess;
+    const can = this.canType;
+    const drawing = state.drawer === this.seat && (state.phase === 'pick' || state.phase === 'draw');
     this.input.disabled = !can;
-    this.formEl.querySelector('button').disabled = !can;
-    this.input.placeholder = this.me?.guessed ? 'You got it!' : state.phase === 'pick' ? 'Get ready…' : 'Type your guess';
+    this.formEl.querySelector('button').disabled = !this.canGuess;
+    this.input.placeholder = drawing ? (state.phase === 'pick' ? 'Pick a word to draw' : 'You’re drawing')
+      : this.canGuess ? 'Type your guess'
+      : this.me?.guessed && state.phase === 'draw' ? 'You got it!'
+      : 'Get ready: next word coming…';
     const feed = state.feed.filter((f) => f.kind !== 'close' || f.to === this.seat);
     const key = `${feed.map((f) => f.no).join(',')}:${Math.round(g.h)}`;
     if (key === this.feedKey) return;

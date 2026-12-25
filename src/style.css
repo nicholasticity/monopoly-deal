@@ -2464,7 +2464,10 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .dd-reveal b { color: var(--gold); font-size: 1.6rem; letter-spacing: 0.08em; }
 
 /* The pens: colours, sizes, undo and clear. */
-.dd-tools { position: absolute; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; pointer-events: auto; }
+.dd-tools { position: absolute; display: flex; align-items: center; justify-content: center; gap: 5px 12px; pointer-events: auto; }
+.dd-colors, .dd-pens { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; }
+/* Colours on a row of their own (phones, and wide screens too narrow for one row). */
+.board.dd-pen-rows .dd-tools { flex-direction: column; }
 .dd-swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--sw); border: 2px solid rgba(255, 255, 255, 0.25); color: #555; font-size: 0.75rem; }
 .dd-swatch.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 .dd-size, .dd-act { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.08); }

@@ -390,7 +390,10 @@ Draw a secret word while everyone else races to guess it, then pass the pen on.
 - On your turn, pick one of three words and draw it in 80 seconds (15 seconds to pick, or
   one is picked for you). Under the canvas: a colour, a pen size, ↶ to take back your last
   line and 🗑 to clear. The white pen rubs out. No letters or numbers!
-- Everyone else types guesses, as many as they like. Wrong guesses show for everyone; one
+- Everyone else types guesses, as many as they like. Your box stays on screen the whole
+  game and takes typing whenever you aren't drawing (a guess typed before the drawing starts
+  waits in the box), so a phone's keyboard needn't close between turns. On phones the pens
+  sit in two rows: the colours, then the sizes with undo and clear. Wrong guesses show for everyone; one
   letter off and you alone see that it's close. The blanks above the canvas count the
   letters, and a few letters show up as the time runs down. On a phone, while the keyboard
   is up, the player bars and the status line make way, so the word, the clock, the whole
