@@ -360,6 +360,9 @@ kbd {
   text-align: center;
 }
 #status:empty { visibility: hidden; }
+/* Pool has no running commentary: the pills, the strips, the ✋ on the cue ball, the
+   toasts (fouls, your shot) and the game-over dialog say it all. */
+#hud.pool #status { display: none; }
 #status b { color: var(--gold); }
 /* The status is asking you to do something (your turn, a payment…). */
 #status.mine {
