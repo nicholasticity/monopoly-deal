@@ -108,7 +108,12 @@ export class DiceView extends TableView {
       if (!face) face = faces.reduce((best, f) => (countFace(me.dice, f, state.wild) > countFace(me.dice, best, state.wild) ? f : best), faces.at(-1));
       // Can't go on with that face at all (the bid is already at every die): the highest face that still can.
       if (minQty(face, state.bid) > state.total) face = faces.find((f) => minQty(f, state.bid) <= state.total) ?? face;
-      this.draft = { qty: Math.min(minQty(face, state.bid), state.total), face };
+      // Opening, start near how many there are likely to be (yours plus a share of the
+      // rest), so it's a tap or two of − or + rather than a dozen.
+      const hidden = state.total - me.dice.length;
+      const likely = Math.floor(countFace(me.dice, face, state.wild) + hidden / (state.wild ? 3 : 6));
+      const qty = state.bid ? minQty(face, state.bid) : clamp(likely, 1, state.total);
+      this.draft = { qty: Math.min(qty, state.total), face };
     } else this.draft = null;
     this.layout();
   }
