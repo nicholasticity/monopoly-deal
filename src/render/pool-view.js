@@ -1170,7 +1170,8 @@ export class PoolView extends TableView {
     const u = { x: pose.dir.x / l, y: pose.dir.y / l };
     const { hit, at } = this.contact(balls, from, u);
     const { state } = this.game;
-    const legal = legalFor(state, faint ? state.current : Math.max(0, this.seat));
+    // Own sets: any ball is fine on the break.
+    const legal = state.mode === 'sets' && state.shots === 0 ? state.balls.map((b) => b.id) : legalFor(state, faint ? state.current : Math.max(0, this.seat));
     const bad = hit && !legal.includes(hit.id);
     const white = 'rgba(255, 255, 255, 0.9)';
     ctx.globalAlpha = faint ? 0.5 : 1;
