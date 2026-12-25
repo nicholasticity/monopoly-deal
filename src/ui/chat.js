@@ -43,8 +43,12 @@ export class ChatPanel {
     this.scroll();
   }
 
+  // On screen for real: the closed in-game dock stays in the layout (it's only made
+  // invisible, so it can glide open), so having a size isn't enough.
   get visible() {
-    return this.el.isConnected && this.el.getClientRects().length > 0;
+    if (!this.el.isConnected) return false;
+    if (this.el.checkVisibility) return this.el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    return this.el.getClientRects().length > 0 && getComputedStyle(this.el).visibility !== 'hidden';
   }
 
   reset(entries) {
