@@ -132,9 +132,6 @@ class Client {
         this.checkHidden();
         if (this.kind === 'doodle') this.drawDoodle();
         break;
-      case 'chat':
-        (this.chats ??= []).push(msg);
-        break;
       case 'doodle':
         this.mirror?.strokes(msg);
         this.doodleMsgs = (this.doodleMsgs ?? 0) + 1;
@@ -257,13 +254,6 @@ class Client {
       [{ t: 's', k: k + 3, c: 7, w: 1, p: [-50, 9999, 600, 300] }],
     ];
     for (const ops of batches) this.send('doodle', { ops, seq: g.drawLocal(ops) });
-    // The drawer chats in the same box: a plain line goes to the room, one that gives
-    // the word away doesn't.
-    if (state.word) {
-      (this.saidWords ??= []).push(state.word);
-      this.send('chat', { text: `good luck ${this.name}` });
-      this.send('chat', { text: `its a ${state.word.toUpperCase()}!` });
-    }
   }
 
   // Poker: your own hole cards until showdown, then every hand that didn't fold.
@@ -496,16 +486,6 @@ async function playRound(clients, addBots = 0) {
       if (JSON.stringify(strokes[2].p) !== '[0,750,600,300]') fail('a stroke off the canvas was not clamped');
     }
     if (clients.some((c) => !c.doodleMsgs)) fail('the pen was never passed on');
-    // Chat during the game: the drawers' plain lines went round, the word never did.
-    const said = clients.flatMap((c) => c.saidWords ?? []);
-    if (!said.length) fail('no person drew a word to chat about');
-    for (const c of clients) {
-      const lines = (c.chats ?? []).filter((x) => !x.system).map((x) => x.text.toLowerCase());
-      const pad = (t) => ` ${t.toLowerCase().replace(/[^a-z ]+/g, '').replace(/\s+/g, ' ').trim()} `;
-      if (said.some((w) => lines.some((l) => pad(l).includes(pad(w))))) fail(`${c.name} saw the word in the chat`);
-      for (const d of clients.filter((x) => x.saidWords?.length)) if (!lines.includes(`good luck ${d.name.toLowerCase()}`)) fail(`${c.name} missed ${d.name}'s chat line`);
-    }
-    for (const d of clients.filter((x) => x.saidWords?.length)) if (!(d.chats ?? []).some((x) => x.system && x.text.includes('had the word'))) fail(`${d.name} wasn't told their chat line was held back`);
     how = `scores ${players.map((p) => p.score).join('/')} over ${turns} turns, ${history.filter((h) => h.got.length).length} guessed`;
   }
   if (game.kind === 'wordle') {

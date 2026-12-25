@@ -32,7 +32,7 @@ import { LiteratureGame } from '../src/literature/engine.js';
 import { LiteratureAI } from '../src/literature/ai.js';
 import { DoodleGame } from '../src/doodle/engine.js';
 import { DoodleAI } from '../src/doodle/ai.js';
-import { DRAW_SECONDS, PICK_SECONDS, normalize as doodleNormalize, isClose as doodleClose } from '../src/doodle/rules.js';
+import { DRAW_SECONDS, PICK_SECONDS } from '../src/doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
 import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
@@ -376,38 +376,7 @@ export class Room {
     if (m.chatTimes.length >= 8) return;
     m.chatTimes.push(now);
     const clean = String(text ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
-    if (!clean) return;
-    if (this.givesAwayWord(clean)) {
-      m.conn?.send({ type: 'chat', system: true, text: 'That chat line had the word in it, so it wasn’t sent.', at: Date.now() });
-      return;
-    }
-    this.pushChat({ from: m.id, name: m.name, text: clean });
-  }
-
-  // In Doodle, while a word is being drawn, the chat mustn't carry it (or a near miss):
-  // the drawer and anyone who's guessed it chat in the same box everyone reads.
-  givesAwayWord(text) {
-    const g = this.game;
-    if (this.status !== 'playing' || g?.kind !== 'doodle') return false;
-    const { word, phase } = g.state;
-    if (!word || (phase !== 'draw' && phase !== 'pick')) return false;
-    const w = doodleNormalize(word);
-    const said = doodleNormalize(text);
-    if (!w || !said) return false;
-    // The word, or one letter off, as whole words in the line, with or without its spaces
-    // ("hot dog", "hotdog", "hot dogs"); a longer word that only contains it is fine.
-    const flat = w.replace(/ /g, '');
-    const words = said.split(' ');
-    const n = w.split(' ').length;
-    for (let size = 1; size <= n + 1; size++) {
-      for (let i = 0; i + size <= words.length; i++) {
-        const part = words.slice(i, i + size);
-        const spaced = part.join(' ');
-        const joined = part.join('');
-        if (spaced === w || joined === flat || doodleClose(spaced, w) || doodleClose(joined, flat)) return true;
-      }
-    }
-    return false;
+    if (clean) this.pushChat({ from: m.id, name: m.name, text: clean });
   }
 
   system(text) {
