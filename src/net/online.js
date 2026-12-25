@@ -114,9 +114,13 @@ export class OnlineSession {
       voice: (anchor) => this.voiceButton(anchor),
       music: () => this.music.toggle(),
     });
-    this.voice = new VoiceChat((type, data) => this.send(type, data));
+    this.voice = new VoiceChat(
+      (type, data) => this.send(type, data),
+      (bytes) => this.conn.sendBinary(bytes),
+    );
     this.voice.onChange = () => this.showVoice();
-    this.voice.onNotice = (text) => this.notice(text);
+    // Low on the screen, clear of the players' names.
+    this.voice.onNotice = (text, kind = 'warn') => this.notice(text, kind, 'low');
     this.music = new RoomMusic({ send: (op, data) => this.send('music', { op, ...data }), toast: (text, kind) => this.notice(text, kind), self: () => this.memberId });
     this.music.onChange = () => this.showMusic();
     // Phones may stop the microphone while the game is in the background: back into
@@ -147,6 +151,7 @@ export class OnlineSession {
     this.conn = new Connection();
     this.conn.onOpen = () => this.join();
     this.conn.onMessage = (msg) => this.onMessage(msg);
+    this.conn.onBinary = (buf) => this.voice.hear(buf);
     this.conn.onStatus = (s) => this.onStatus(s);
     this.tick = setInterval(() => this.updateStatus(), 1000);
   }
@@ -637,9 +642,10 @@ export class OnlineSession {
   }
 
   // Lobby notes and in-game toasts: the lobby covers the toasts.
-  notice(text, kind = 'warn') {
+  // place: 'low' puts it low on the screen, clear of the players' names.
+  notice(text, kind = 'warn', place) {
     if (this.lobby.shown) this.lobby.notice(text, kind);
-    else this.hud.toast(text, kind, 5000);
+    else this.hud.toast(text, kind, 5000, place);
   }
 
   // ---------- status line & banners ----------

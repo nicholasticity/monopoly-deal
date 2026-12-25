@@ -13,6 +13,7 @@ const LIMITS = {
   connections: 1000, // open sockets in total
   perIp: 16, // open sockets from one address (a household shares one)
   messages: 120, // messages per socket per 10 s
+  voiceFrames: 300, // relayed voice pieces per socket per 10 s (one every 60 ms is 167)
   roomEntries: 30, // creates + joins from one address per minute
 };
 
@@ -100,11 +101,18 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
     socketsPerIp.set(ip, (socketsPerIp.get(ip) || 0) + 1);
     let windowStart = Date.now();
     let windowCount = 0;
+    let voiceStart = Date.now();
+    let voiceCount = 0;
     const conn = {
       room: null,
       member: null,
       send(msg) {
         if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+      },
+      // Relayed voice. Dropped rather than queued when this player's connection is
+      // behind: late sound is worse than a short gap.
+      sendVoice(buf) {
+        if (ws.readyState === ws.OPEN && ws.bufferedAmount < 32 * 1024) ws.send(buf, { binary: true });
       },
       drop() {
         ws.close(4000, 'replaced');
@@ -121,8 +129,18 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
       if (typeof result === 'string') conn.send({ type: 'error', message: result, fatal: true });
     };
 
-    ws.on('message', (data) => {
+    ws.on('message', (data, isBinary) => {
       const now = Date.now();
+      // Voice chat for players who can't reach each other directly (see relayVoice).
+      if (isBinary) {
+        if (now - voiceStart > 10_000) {
+          voiceStart = now;
+          voiceCount = 0;
+        }
+        if (++voiceCount > limit.voiceFrames || data.length > 2048) return;
+        if (conn.room && conn.member) conn.room.relayVoice(conn.member, data);
+        return;
+      }
       if (now - windowStart > 10_000) {
         windowStart = now;
         windowCount = 0;
