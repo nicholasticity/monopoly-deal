@@ -55,7 +55,25 @@ export class PoolGame {
       last: null,
       winners: [],
       winner: null,
+      // 8-ball teams: where each team is in its own turn order (an index into its
+      // players), so the teams alternate even when one has more players.
+      turnAt: [0, 0],
     };
+    if (!sets) this.startTurns();
+  }
+
+  // 8-ball: the first shooter's team carries on after them; the other team starts with
+  // its first player after them round the table (as plain seat order would, when the
+  // teams are even).
+  startTurns() {
+    const { state } = this;
+    const first = state.current;
+    const team = state.players[first].team;
+    const mine = state.players.filter((p) => p.team === team);
+    const theirs = state.players.filter((p) => p.team !== team);
+    const after = theirs.findIndex((p) => p.id > first);
+    state.turnAt[team] = (mine.findIndex((p) => p.id === first) + 1) % mine.length;
+    state.turnAt[1 - team] = after < 0 ? 0 : after;
   }
 
   get current() {
@@ -154,7 +172,14 @@ export class PoolGame {
   // Whose shot is next: round the table, skipping anyone out.
   nextSeat() {
     const { state } = this;
-    return R.nextIn(state.current, state.out);
+    if (state.mode === 'sets') return R.nextIn(state.current, state.out);
+    // 8-ball: the other team, its next player in turn.
+    const team = 1 - state.players[state.current].team;
+    const members = state.players.filter((p) => p.team === team);
+    if (!members.length) return state.current;
+    const k = state.turnAt[team] % members.length;
+    state.turnAt[team] = (k + 1) % members.length;
+    return members[k].id;
   }
 
   async takeShot() {

@@ -433,9 +433,11 @@ async function playRound(clients, addBots = 0) {
       if (state.sets.length !== game.seats.length) fail('own sets: a set per player expected');
       how = `own sets of ${state.players.length}, ${state.shots} shots`;
     } else {
-      if (ids.length !== game.seats.length / 2 || ids.some((id) => state.players[id].team !== team)) fail('wrong pool winners');
+      const size = state.players.filter((p) => p.team === team).length;
+      if (ids.length !== size || ids.some((id) => state.players[id].team !== team)) fail('wrong pool winners');
       if (!state.balls.find((b) => b.id === 8).potted) fail('the pool game ended with the 8 still up');
-      how = `${game.seats.length === 4 ? '2 vs 2, ' : ''}${state.shots} shots`;
+      const n = game.seats.length;
+      how = `${Math.ceil(n / 2)} vs ${Math.floor(n / 2)}, ${state.shots} shots`;
     }
   }
   if (game.kind === 'poker') {
@@ -814,13 +816,13 @@ alice.send('blinds', { blinds: '25/50' });
 await shortTable;
 if ((await playRound(clients)).kind !== 'poker') fail('the game did not switch to Poker');
 
-// Pool: two play, or four as two teams; anyone else watches. Three humans and two bots
-// make two teams of two (a bot sits out); then without the bots, two play and Cara watches.
+// Pool: everyone plays 8-ball as two teams, one a player bigger when it's odd. Three
+// humans and two bots make 3 vs 2; then without the bots, 2 vs 1.
 const toPool = alice.next('room', (m) => m.room.game === 'pool');
 alice.send('game', { game: 'pool' });
 const poolRoom = (await toPool).room;
-if (poolRoom.max !== 4 || poolRoom.seats !== 4) fail(`pool should seat 4 of 5 (got ${poolRoom.seats} of max ${poolRoom.max})`);
-if ((await playRound(clients)).seats.length !== 4) fail('pool did not seat two teams');
+if (poolRoom.max !== 8 || poolRoom.seats !== 5) fail(`pool should seat all 5 (got ${poolRoom.seats} of max ${poolRoom.max})`);
+if ((await playRound(clients)).seats.length !== 5) fail('pool did not seat 3 vs 2');
 // Own sets: all five play, each with a set of their own.
 const toSets = alice.next('room', (m) => m.room.poolRules === 'sets');
 alice.send('poolRules', { poolRules: 'sets' });
@@ -833,12 +835,10 @@ await backTo8;
 const poolBotsGone = alice.next('room', (m) => !m.room.members.some((x) => x.kind === 'bot'));
 for (const m of alice.room.members.filter((x) => x.kind === 'bot')) alice.send('kick', { id: m.id });
 await poolBotsGone;
-if (alice.room.seats !== 2) fail('three in a pool room should be two players and one watching');
-const caraWatches = cara2.next('game');
+if (alice.room.seats !== 3) fail('three in a pool room should all play, 2 vs 1');
 cara2.requests = 0;
-await playRound([alice, bob2]);
-if ((await caraWatches).you !== -1) fail('Cara should have watched');
-if (cara2.requests) fail('the player watching was asked to shoot');
+if ((await playRound([alice, bob2, cara2])).seats.length !== 3) fail('pool did not seat 2 vs 1');
+if (!cara2.requests) fail('the third player never got a shot');
 
 console.log('PASS');
 process.exit(0);

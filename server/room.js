@@ -593,7 +593,7 @@ export class Room {
   // ---------- the game ----------
 
   // How many of the members play the next game: everyone up to the table's size;
-  // pool is two, or four as two teams. The rest watch.
+  // pool's 8-ball seats everyone as two teams, own sets up to five. The rest watch.
   seatCount() {
     const n = Math.min(this.members.length, MAX_PLAYERS);
     if (this.kind === 'pool' && this.poolRules === 'sets') return Math.min(n, SET_PLAYERS.at(-1));

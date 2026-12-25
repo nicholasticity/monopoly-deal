@@ -31,7 +31,7 @@ Other scripts:
 | `npm run simulate:callbridge` | The same for Call Bridge (200 games): how often bids are made, missed or overshot |
 | `npm run simulate:bingo` | The same for Bingo: game length, shared wins, and smart callers against random ones |
 | `npm run simulate:judgement` | The same for Judgement (120 games): checks hand sizes, trumps, the dealer's ruled-out bid and all three scorings |
-| `npm run simulate:pool` | Checks the 8-ball rules and that a shot replays the same, then plays 40 bot games (1 vs 1 and 2 vs 2) |
+| `npm run simulate:pool` | Checks the 8-ball rules and that a shot replays the same, then plays bot games (1 vs 1, 2 vs 2, 3 vs 2) and own-sets games (3, 4 and 5 players) |
 | `npm run simulate:wordle` | Checks Wordle's marking and word lists, how many guesses the bots take, and races bots through whole games |
 | `npm run simulate:leastcount` | Plays Least Count between bots (2, 4 and 6 players): checks every card is accounted for, every throw is legal and every Show is scored right, with round lengths and how often a Show is caught |
 | `npm run simulate:poker` | Plays no-limit Hold’em between bots (2, 3, 4 and 6 players) and checks chips are conserved and the biggest stack wins |
@@ -444,9 +444,17 @@ Now and then they make a mistake too.
 
 ### Pool
 
-Eight-ball, one on one or two against two (partners take turns and share a group). Against
-the computer, pick **1 vs 1** or **2 vs 2** (you and a bot partner); online, two play, or
-four as two teams, and anyone else in the room watches.
+Eight-ball, one on one or two teams of any size up to 4 vs 4, even or one player apart
+(2 vs 1, 3 vs 2, 4 vs 3). The teams take turns, teammates in turn, and a team shares a group;
+on the smaller team each player shoots a bit more often. Against the computer, pick how many
+play (2 to 8: you and bot partners against bots); online, everyone in the room plays.
+
+**Own sets** (pick it under Game) is a party version for 3, 4 or 5 players, each for
+themselves, based on 3-player 8-ball: everyone gets their own set of balls in their own colour
+(red, yellow, green, purple, orange; five each with three players, four with four, three with
+five, the rack making up a ball or two over fifteen). Hit your own first, pot yours to carry
+on, then sink the 8. Someone else's ball that you pot stays down and helps them. An early or
+fouled 8 puts you out (your balls come off, the 8 goes back); the last one left wins too.
 
 - The cue ball starts behind the line for the **break**. After the break the table is
   **open**: the first player to pot a ball legally takes that group, **solids** (1–7) or

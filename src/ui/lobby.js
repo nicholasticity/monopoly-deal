@@ -361,7 +361,7 @@ export class Lobby {
     this.poolHint.style.display = this.poolRow.style.display = room.game === 'pool' ? '' : 'none';
     this.poolHint.textContent = room.poolRules === 'sets'
       ? 'Own sets: three to five players, each with their own colour of balls to pot before the 8. With two, it’s 8-ball. Anyone else watches.'
-      : 'Pool is one on one, or two against two with four players (partners alternate). Anyone else watches.';
+      : 'Everyone plays, as two teams: even, or one player apart (2 vs 1, 3 vs 2). Teams take turns, teammates in turn.';
     this.litHint.style.display = room.game === 'literature' ? '' : 'none';
     const judgement = room.game === 'judgement';
     this.scoringRow.style.display = this.scoringHint.style.display = judgement ? '' : 'none';

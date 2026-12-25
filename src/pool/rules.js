@@ -1,6 +1,7 @@
 // 8-ball rules: the rack, whose balls are whose, and what a shot means. Balls 1–7 are
-// solids, 9–15 stripes, 8 the eight ball, 0 the cue ball. Two players, or two teams of
-// two taking turns round the table (seats 0 & 2 against 1 & 3); a team shares a group.
+// solids, 9–15 stripes, 8 the eight ball, 0 the cue ball. Two players, or two teams
+// (seats 0, 2, 4… against 1, 3, 5…, up to 4 v 4, one team a player bigger when the
+// number is odd); the teams take turns, teammates in turn, and a team shares a group.
 // House rules where tournaments differ: no called pockets, ball in hand anywhere after
 // any foul, and an 8 potted on the break is put back.
 import { LENGTH, WIDTH, R, fits } from './physics.js';
@@ -18,8 +19,12 @@ export const FOOT_SPOT = { x: (3 * LENGTH) / 4, y: WIDTH / 2 };
 export const HEAD_SPOT = { x: HEAD_STRING, y: WIDTH / 2 };
 
 export const teamOf = (seat) => seat % 2;
-// How many play: two, or four as two teams.
-export const seatsFor = (count) => (count >= 4 ? 4 : 2);
+// How many play: everyone, two to eight, as two teams round the table (seats 0, 2, 4…
+// against 1, 3, 5…). With an odd number the first team has one more: 2 v 1, 3 v 2 and so on.
+export const MAX_POOL = 8;
+export const seatsFor = (count) => Math.max(2, Math.min(count, MAX_POOL));
+// Each team's size for `count` players: [team 0's, team 1's].
+export const teamSizes = (count) => [Math.ceil(count / 2), Math.floor(count / 2)];
 
 const SQRT3 = 1.7320508075688772;
 

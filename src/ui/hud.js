@@ -13,6 +13,7 @@ import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { BOT_LEVELS, DEFAULT_BOT_LEVEL } from '../pool/ai.js';
+import { teamSizes } from '../pool/rules.js';
 import { sound } from './sound.js';
 import { icon } from './icons.js';
 import { morph } from './motion.js';
@@ -812,7 +813,7 @@ export class Hud {
         // Wordle and Sudoku can be played alone too.
         const players = kind === 'literature' ? '6 or 8 players, two teams'
           : kind === 'wordle' || kind === 'sudoku' ? '1–5 players, up to 8 online' : '2–5 players, up to 8 online';
-        tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2–5 players: 1 vs 1, 2 vs 2, or own sets' : players));
+        tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2–8 players in teams, or 3–5 with own sets' : players));
         tile.addEventListener('click', () => finish(kind));
         return tile;
       };
@@ -897,7 +898,7 @@ export class Hud {
     return new Promise((resolve) => {
       this.closeAll();
       // Wordle and Sudoku can be played alone, with no bots (and in Wordle no clock);
-      // pool is one on one, or two against two (you and a bot partner); the other games
+      // pool's 8-ball is two teams of any size up to 4 vs 4 (you and bot partners); the other games
       // need opponents.
       const pool = this.game === 'pool';
       const literature = this.game === 'literature';
@@ -905,10 +906,12 @@ export class Hud {
       // Pool's own sets: three to five players, each for themselves.
       const poolRules = defaults.poolRules === 'sets' ? 'sets' : '8ball';
       const setsOn = pool && poolRules === 'sets';
-      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : setsOn ? [2, 3, 4] : pool ? [1, 3] : literature ? [5, 7] : [1, 2, 3, 4];
-      const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (defaults.poolOpponents === 3 ? 3 : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
-      const oppLabel = (n, sets = setsOn) => (sets ? String(n + 1) : pool ? (n === 1 ? '1 vs 1' : '2 vs 2') : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
-      const oppTitle = (n, sets = setsOn) => (sets ? '' : !n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool && n === 3 ? ' title="You and a bot partner against two bots"' : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
+      // 8-ball: two to eight players, as two teams (one a player bigger when it's odd).
+      const POOL_COUNTS = [1, 2, 3, 4, 5, 6, 7];
+      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : setsOn ? [2, 3, 4] : pool ? POOL_COUNTS : literature ? [5, 7] : [1, 2, 3, 4];
+      const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (POOL_COUNTS.includes(defaults.poolOpponents) ? defaults.poolOpponents : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
+      const oppLabel = (n, sets = setsOn) => (sets || pool ? String(n + 1) : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
+      const oppTitle = (n, sets = setsOn) => (sets ? '' : !n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool ? ` title="${teamSizes(n + 1).join(' vs ')}"` : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
       const body = el('div', 'start');
       body.innerHTML = `
@@ -955,17 +958,25 @@ export class Hud {
         return () => root.querySelector('.on').dataset.v;
       };
       const opp = seg('#opt-opp');
-      // Pool: 8-ball (1 vs 1 or 2 vs 2), or own sets (3, 4 or 5 players). Changing the
+      // Pool: 8-ball (2 to 8 players as two teams), or own sets (3, 4 or 5 players). Changing the
       // game swaps the player counts, each keeping its last pick.
       const poolPick = seg('#opt-pool');
       $b('#opt-pool-row').hidden = !pool;
       $b('#opt-pool-hint').hidden = !pool;
-      const picked = { '8ball': defaults.poolOpponents === 3 ? 3 : 1, sets: [2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2 };
-      const showPoolHint = () => ($b('#opt-pool-hint').textContent = poolPick() === 'sets' ? 'Everyone gets their own colour of balls. Pot all yours, then the 8.' : 'Solids or stripes, then the 8. Partners take turns in 2 vs 2.');
+      const picked = { '8ball': POOL_COUNTS.includes(defaults.poolOpponents) ? defaults.poolOpponents : 1, sets: [2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2 };
+      const showPoolHint = () => {
+        const n = Number(opp()) + 1;
+        const [mine, theirs] = teamSizes(n);
+        const partners = mine === 1 ? 'You' : `You and ${mine - 1} bot partner${mine > 2 ? 's' : ''}`;
+        $b('#opt-pool-hint').textContent = poolPick() === 'sets'
+          ? 'Everyone gets their own colour of balls. Pot all yours, then the 8.'
+          : `${mine} vs ${theirs}: ${partners} against ${theirs} bot${theirs > 1 ? 's' : ''}. Teams take turns, teammates in turn.`;
+      };
+      $b('#opt-opp').addEventListener('change', () => pool && showPoolHint());
       $b('#opt-pool').addEventListener('change', () => {
         const sets = poolPick() === 'sets';
         picked[sets ? '8ball' : 'sets'] = Number(opp());
-        const ns = sets ? [2, 3, 4] : [1, 3];
+        const ns = sets ? [2, 3, 4] : POOL_COUNTS;
         $b('#opt-opp').innerHTML = ns.map((n) => `<button data-v="${n}" class="${n === picked[sets ? 'sets' : '8ball'] ? 'on' : ''}"${oppTitle(n, sets)}>${oppLabel(n, sets)}</button>`).join('');
         showPoolHint();
       });
@@ -1201,7 +1212,8 @@ const BINGO_RULES = `
       <p class="muted">Tip: call the numbers that finish your own lines, and think about where they sit when you arrange: a number in the middle is on four lines.</p>`;
 
 const POOL_RULES = `
-      <p><b>Goal:</b> pot all seven of your balls, <b>solids</b> (1–7) or <b>stripes</b> (9–15), then sink the <b>8</b>. One on one, or two against two (partners take turns and share a group).</p>
+      <p><b>Goal:</b> pot all seven of your balls, <b>solids</b> (1–7) or <b>stripes</b> (9–15), then sink the <b>8</b>. One on one, or two teams of any size up to four against four, even (2 vs 2, 3 vs 3) or one player apart (2 vs 1, 3 vs 2). A team shares a group.</p>
+      <p><b>Teams:</b> the teams take turns, and inside a team the players take theirs in order. On the smaller team each player shoots a bit more often, so both teams still get every other turn.</p>
       <ul>
         <li>The cue ball starts behind the line for the <b>break</b>. After the break the table is <b>open</b>: the first player to pot a ball (legally) takes that group, and the other side gets the other.</li>
         <li>Pot one of your own balls and you shoot again. Miss, and it’s the other side’s turn.</li>
