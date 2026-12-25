@@ -2,6 +2,7 @@
 // player (their B-I-N-G-O so far), the number just called in the middle with the ones
 // before it, and your 5×5 grid along the bottom.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, pillRows, markPresence } from './pill.js';
 import { LETTERS, LINES, SIZE, NUMBERS, completedLines, letters } from '../bingo/rules.js';
 
 // Widest an opponent's header bar gets on wide screens (px).
@@ -16,7 +17,7 @@ const colorOf = (i) => AVATARS[i % AVATARS.length];
 export class BingoView extends TableView {
   constructor(container) {
     super(container);
-    this.root.classList.add('bingo');
+    this.root.classList.add('bingo', 'pills');
     for (const { spot, label } of Object.values(this.spots)) {
       spot.classList.add('hidden');
       label.classList.add('hidden');
@@ -113,17 +114,8 @@ export class BingoView extends TableView {
     const W = w - 2 * pad;
     // Wide screens: one row of bars, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
-    const cols = portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k;
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    const bars = [];
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
-      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (head + gap), w: colW, h: head });
-    }
-    const oppBottom = top + Math.ceil(k / cols) * (head + gap) - gap;
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: head, gap, portrait, max: BAR_MAX });
     // Room between your bar (and the status row on tall screens) and the grid.
     const above = portrait ? ins.bottom : gap;
     const block = (S) => S * (1 + LETTERS_H);
@@ -198,16 +190,14 @@ export class BingoView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const lit = letters(p.lines);
     const word = LETTERS.map((l, j) => `<i class="${j < lit ? 'on' : ''}">${l}</i>`).join('');
     // While grids are arranged, who's ready instead (nobody has a line yet).
     const chip = state.phase === 'arrange' || state.phase === 'setup'
       ? `<span class="chip ready ${p.ready ? 'on' : ''}">${p.ready ? '✓ Ready' : 'Arranging…'}</span>`
       : `<span class="chip word" title="Lines crossed off">${word}</span>`;
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${chip}</span>`;
+    const html = pillHead(p, { mine, chips: chip });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;

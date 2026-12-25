@@ -4,6 +4,7 @@
 // Typing happens here, on the keyboard or the on-screen one; a finished word goes
 // to the 'submit' handler (the human controller), which says whether it took it.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, pillRows, markPresence } from './pill.js';
 import { LENGTH, MAX_GUESSES, isWord, letterMarks } from '../wordle/rules.js';
 
 // Widest an opponent's bar gets on wide screens (px).
@@ -25,7 +26,7 @@ const dialogOpen = () => !!document.querySelector('#modal-layer > .modal-backdro
 export class WordleView extends TableView {
   constructor(container) {
     super(container);
-    this.root.classList.add('wordle');
+    this.root.classList.add('wordle', 'pills');
     for (const { spot, label } of Object.values(this.spots)) {
       spot.classList.add('hidden');
       label.classList.add('hidden');
@@ -191,25 +192,16 @@ export class WordleView extends TableView {
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
     const head = small ? 30 : 36;
-    // Opponents' bars are taller, for six rows of squares.
-    const bar = small ? 44 : 52;
+    // Every pill the same height: opponents' show their latest guess as a row of squares.
+    const bar = head;
     const bottomGap = small ? 8 : 14;
 
     const x0 = pad;
     const W = w - 2 * pad;
     // Wide screens: one row of bars, or two once there are more than four opponents
     // (online rooms seat up to eight), so names stay readable.
-    const cols = Math.max(1, portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k);
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    const bars = [];
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
-      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (bar + gap), w: colW, h: bar });
-    }
-    const oppBottom = top + Math.ceil(k / cols) * (bar + gap) - gap;
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, portrait, max: BAR_MAX });
 
     // The keyboard: ten keys across at most 560px, a little taller than wide.
     const kbW = Math.min(W, 560);
@@ -245,7 +237,7 @@ export class WordleView extends TableView {
     this.root.style.setProperty('--tgap', `${tg}px`);
     this.root.style.setProperty('--key-h', `${r1(keyH)}px`);
     this.root.style.setProperty('--key-gap', `${keyGap}px`);
-    this.root.style.setProperty('--mini', `${Math.floor((bar - 10 - 5) / 6)}px`);
+    this.root.style.setProperty('--mini', `${small ? 8 : 10}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
   }
@@ -289,28 +281,27 @@ export class WordleView extends TableView {
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('wbar', !mine);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const live = state.phase === 'guess';
     const how = p.solved ? '<span class="chip got">✓ Got it</span>' : live && p.done ? '<span class="chip out">✗ Out</span>' : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Words won">★ ${p.score}</span>`;
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${how}${clockChip}${score}</span>`;
+    const html = pillHead(p, { mine, chips: `${how}${clockChip}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
       panel.clockEl = panel.head.querySelector('.wclock');
     }
-    // Opponents' guesses as squares, without the letters (online they're not sent).
+    // Opponents' latest guess as a row of squares, without the letters (online they're
+    // not sent), and how many of their six they've used.
     panel.mini.classList.toggle('hidden', mine);
     if (mine) return;
     const marks = p.guesses.map((g) => g.mark);
     const key = marks.join(',');
     if (key !== panel.miniKey) {
       panel.miniKey = key;
-      const rows = Array.from({ length: MAX_GUESSES }, (_, j) => `<b>${[...(marks[j] ?? '     ')].map((m) => `<i class="${m.trim()}"></i>`).join('')}</b>`);
-      panel.mini.innerHTML = rows.join('');
+      const last = [...(marks.at(-1) ?? ' '.repeat(LENGTH))].map((m) => `<i class="${m.trim()}"></i>`).join('');
+      panel.mini.innerHTML = `<b>${last}</b><em>${marks.length}/${MAX_GUESSES}</em>`;
     }
     // Once the word's over, their guesses on hover.
     const words = p.guesses.map((g) => g.word).filter(Boolean);

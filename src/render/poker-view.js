@@ -3,6 +3,7 @@
 // face down by their name, and the community cards with the pot in the middle.
 // On your turn the buttons under your bar are fold, check or call, and a bet or raise.
 import { TrickView } from './trick-view.js';
+import { pillHead, pillRows, markPresence } from './pill.js';
 import { RATIO, MOVE_MS, div, setBox, offsetIn, clamp, r1, esc, AVATARS } from './view.js';
 import { POKER_BACK } from './textures.js';
 import { legalActions, sizing, chipText } from '../poker/rules.js';
@@ -186,16 +187,10 @@ export class PokerView extends TrickView {
     const meBottom = actionTop - statusGap - 4;
     const meW = portrait ? W : Math.min(W, 560);
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
-    const cols = portrait ? Math.min(k, 2) : k > 4 ? Math.ceil(k / 2) : k;
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : 300);
     const top = ins.top + 6;
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = (w - (inRow * colW + (inRow - 1) * gap)) / 2;
-      panels.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (head + gap), w: colW, h: head });
-    }
-    const oppBottom = top + Math.ceil(k / cols) * (head + gap);
+    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, portrait, max: 300 });
+    panels.push(...rowsOf.bars);
+    const oppBottom = rowsOf.bottom + gap;
     // Hole cards hang under each opponent's bar; keep the board clear of them.
     const boardTop = oppBottom + (small ? 48 : 62);
     const boardBottom = panels[0].y - 8;
@@ -312,16 +307,14 @@ export class PokerView extends TrickView {
     panel.el.classList.toggle('out', p.out);
     panel.el.classList.toggle('compact', r.w < 220);
 
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const dealer = state.button === i ? '<span class="den-pill" title="Dealer button">D</span>' : '';
     const sb = state.sb === i ? '<span class="den-pill pk-blind" title="Small blind">SB</span>' : '';
     const bb = state.bb === i ? '<span class="den-pill pk-blind" title="Big blind">BB</span>' : '';
     const status = p.out ? '<span class="den-pill pk-out">Out</span>' : p.folded ? '<span class="den-pill pk-fold">Fold</span>' : p.allIn ? '<span class="den-pill pk-allin">All-in</span>' : '';
     const bet = p.bet ? `<span class="chip play" title="In front this street">${chipText(p.bet)}</span>` : '';
     const won = celebrating && p.won ? `<span class="chip money" title="Collected this hand">+${chipText(p.won)}</span>` : '';
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}${dealer}${sb}${bb}${status}<span class="chips">${bet}${won}<span class="chip score" title="Stack">${chipText(p.stack)}</span></span>`;
+    const html = pillHead(p, { mine, extra: `${dealer}${sb}${bb}${status}`, chips: `${bet}${won}<span class="chip score" title="Stack">${chipText(p.stack)}</span>` });
     const fromBet = panel.betAt;
     const prevBet = panel.bet;
     const prevWon = panel.won;
@@ -417,8 +410,8 @@ export class PokerView extends TrickView {
     const cw = Math.min(this.geo.board.w * 0.62, r.w * 0.28, 46);
     const ch = cw * RATIO;
     const head = this.geo.head;
-    const avatar = head * 0.66;
-    const ax = r.x + this.geo.inner + avatar / 2;
+    // The avatar sits in the pill's left end (style.css .board.pills).
+    const ax = r.x + head / 2;
     const ay = r.y + head / 2;
     cards.forEach((card, i) => {
       if (gathering) {

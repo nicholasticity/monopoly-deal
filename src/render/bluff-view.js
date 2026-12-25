@@ -3,6 +3,7 @@
 // turn the cards you tap lift, then Play lays them. After a call the last cards
 // turn face up.
 import { TrickView } from './trick-view.js';
+import { pillHead, markPresence } from './pill.js';
 import { RATIO, TRAY_PAD, div, setBox, clamp } from './view.js';
 import { BLUFF_BACK } from './textures.js';
 import { calledRank } from '../ui/bluff.js';
@@ -140,12 +141,10 @@ export class BluffView extends TrickView {
     panel.el.classList.toggle('active', state.current === i && (state.phase === 'play' || state.phase === 'call'));
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const lead = state.actor === i && state.phase !== 'over' && state.phase !== 'deal' ? '<span class="den-pill">Laid</span>' : '';
     const count = mine && p.isHuman && state.phase !== 'over' ? '' : `<span class="chip" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
-    const html = `<span class="avatar">${initial}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}${lead}<span class="chips">${count}</span>`;
+    const html = pillHead(p, { mine, extra: `${lead}`, chips: `${count}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
