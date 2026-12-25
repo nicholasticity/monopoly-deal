@@ -83,6 +83,13 @@ export class DoodleView extends TableView {
     this.handlers.draw = () => {};
     this.handlers.guess = () => false;
     this.handlers.got = () => {};
+    // Online the box doubles as the room's chat whenever you aren't guessing: chatOn says
+    // whether there's a room to talk to, and chat sends a line to it.
+    this.handlers.chatOn = () => false;
+    this.handlers.chat = () => {};
+    // The room's chat lines since this game began, each placed after the feed line that
+    // was newest when it came.
+    this.chatLines = [];
     this.color = 0;
     this.penSize = 1;
     this.queued = null;
@@ -107,9 +114,12 @@ export class DoodleView extends TableView {
     this.overEl = div('dd-over hidden', this.paperEl);
 
     // The pens (for the drawer).
+    // The colours, then the pen sizes with undo and clear: on phones, a row each.
     this.toolsEl = div('dd-tools hidden', this.panelLayer);
+    const colorsEl = div('dd-colors', this.toolsEl);
+    const pensEl = div('dd-pens', this.toolsEl);
     this.swatches = COLORS.map((c, i) => {
-      const b = button(`dd-swatch${i === ERASER ? ' eraser' : ''}`, this.toolsEl, i === ERASER ? '⌫' : '', i === ERASER ? 'Rubber' : '');
+      const b = button(`dd-swatch${i === ERASER ? ' eraser' : ''}`, colorsEl, i === ERASER ? '⌫' : '', i === ERASER ? 'Rubber' : '');
       b.style.setProperty('--sw', c);
       b.addEventListener('click', () => {
         this.color = i;
@@ -118,15 +128,15 @@ export class DoodleView extends TableView {
       return b;
     });
     this.sizeBtns = SIZES.map((sz, i) => {
-      const b = button('dd-size', this.toolsEl, `<i style="--d: ${4 + i * 5}px"></i>`, ['Thin', 'Medium', 'Thick'][i]);
+      const b = button('dd-size', pensEl, `<i style="--d: ${4 + i * 5}px"></i>`, ['Thin', 'Medium', 'Thick'][i]);
       b.addEventListener('click', () => {
         this.penSize = i;
         this.layoutTools();
       });
       return b;
     });
-    button('dd-act', this.toolsEl, '↶', 'Undo').addEventListener('click', () => this.send([{ t: 'u' }]));
-    button('dd-act', this.toolsEl, '🗑', 'Clear').addEventListener('click', () => this.send([{ t: 'x' }]));
+    button('dd-act', pensEl, '↶', 'Undo').addEventListener('click', () => this.send([{ t: 'u' }]));
+    button('dd-act', pensEl, '🗑', 'Clear').addEventListener('click', () => this.send([{ t: 'x' }]));
 
     // The guesses so far, and your box.
     this.sideEl = div('dd-side hidden', this.panelLayer);
@@ -197,6 +207,11 @@ export class DoodleView extends TableView {
     return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer === this.seat;
   }
 
+  // The box takes text: a guess, or online, a line for the room's chat.
+  get canType() {
+    return this.canGuess || (!!this.me?.isHuman && !!this.handlers.chatOn());
+  }
+
   get canGuess() {
     const { state } = this.game ?? {};
     return !!this.me?.isHuman && state?.phase === 'draw' && state.drawer !== this.seat && !this.me.guessed;
@@ -256,7 +271,7 @@ export class DoodleView extends TableView {
   // shrink it (the table itself gets shorter than it was before you started typing).
   typingBand() {
     const { w, h } = this.size;
-    const typing = !!this.input && document.activeElement === this.input && this.canGuess;
+    const typing = !!this.input && document.activeElement === this.input && this.canType;
     if (!typing) {
       // How tall the table is with no keyboard up (not while you type in the chat).
       if (!document.activeElement?.matches?.('input, textarea') || this.tall?.w !== w) this.tall = { w, h };
@@ -338,10 +353,23 @@ export class DoodleView extends TableView {
 
   submitGuess() {
     const text = this.input.value.trim();
-    if (!text || !this.canGuess) return;
+    if (!text || !this.canType) return;
     this.input.value = '';
+    if (!this.canGuess) {
+      this.handlers.chat(text);
+      return;
+    }
     // Online, between one guess and the server asking for the next, it waits.
     if (!this.handlers.guess(text)) this.queued = text;
+  }
+
+  // A line from the room's chat, shown among the guesses.
+  addChat(entry) {
+    if (!this.game || entry.system) return;
+    const feed = this.game.state.feed;
+    this.chatLines.push({ ...entry, after: feed.length ? feed[feed.length - 1].no : 0 });
+    if (this.chatLines.length > 40) this.chatLines.shift();
+    if (!this.root.hidden) this.layoutSide(this.game.state);
   }
 
   // The human controller has just been asked for a guess: one typed already?
@@ -445,6 +473,7 @@ export class DoodleView extends TableView {
   }
 
   attach(game) {
+    this.chatLines = [];
     this.inkKey = this.feedKey = this.wordKey = '';
     this.turnSeen = 0;
     this.setKeyboardMode(true);
@@ -499,9 +528,12 @@ export class DoodleView extends TableView {
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = oppBottom + gap;
     const wordH = small ? 34 : 42;
-    // The pens: twelve colours, three sizes, undo and clear, on as many rows as they need.
+    // The pens: twelve colours, then three sizes, undo and clear. Side by side when there's
+    // room on a wide screen; otherwise the colours get their own row (or two).
     const btn = small ? 28 : 32;
-    const toolsW = small ? 12 * 27 + 5 * 33 : 12 * 31 + 5 * 37;
+    const colorsW = small ? 12 * 27 : 12 * 31;
+    const pensW = small ? 5 * 33 : 5 * 37;
+    const chatOn = !!this.me?.isHuman && !!this.handlers?.chatOn?.();
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
     const band = this.typingBand();
@@ -514,7 +546,7 @@ export class DoodleView extends TableView {
     let clockBox = null;
     let typingWord = null;
     const wide = !band && !portrait && w >= 760;
-    const rowsFor = (width) => Math.max(1, Math.ceil(toolsW / Math.max(1, width)));
+    const rowsFor = (width) => (!portrait && colorsW + 12 + pensW <= width ? 1 : Math.ceil(colorsW / Math.max(1, width)) + 1);
     const toolsH = (rows) => rows * btn + (rows - 1) * 5 + 8;
     if (band) {
       ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
@@ -538,7 +570,8 @@ export class DoodleView extends TableView {
       const feedMin = small ? 64 : 110;
       const band = portrait ? Math.max(gap, ins.bottom) : gap;
       const end = h - pad;
-      const below = Math.max(formH, toolsH(rowsFor(W))) + gap + feedMin;
+      // Online the box is there for the drawer too (for chat), under the pens.
+      const below = chatOn ? toolsH(rowsFor(W)) + gap + formH + gap + (small ? 44 : feedMin) : Math.max(formH, toolsH(rowsFor(W))) + gap + feedMin;
       const room = end - areaTop - wordH - gap - band - below;
       const pw = Math.max(160, Math.min(W, (room * WIDTH) / HEIGHT));
       const ph = (pw * HEIGHT) / WIDTH;
@@ -563,6 +596,7 @@ export class DoodleView extends TableView {
     this.root.style.setProperty('--side', '0px');
     this.root.classList.toggle('small', small);
     this.root.classList.toggle('dd-wide', wide);
+    this.root.classList.toggle('dd-pen-rows', rowsFor(tools.w) > 1);
     this.root.classList.toggle('dd-typing', !!band);
     this.root.classList.remove('bars');
     this.sizeCanvas();
@@ -606,7 +640,7 @@ export class DoodleView extends TableView {
     }
     if (!this.canDraw && this.pen) this.penUp();
     // Got it, or the turn's over: the table goes back to normal.
-    if (this.geo?.typing && !this.canGuess) this.refit();
+    if (this.geo?.typing && !this.canType) this.refit();
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutWord(state);
     this.layoutPaper(state);
@@ -716,7 +750,7 @@ export class DoodleView extends TableView {
 
   layoutTools() {
     if (!this.geo) return;
-    const on = !!this.game && this.canDraw;
+    const on = !!this.game && this.canDraw && !this.geo.typing;
     this.toolsEl.classList.toggle('hidden', !on);
     if (!on) return;
     const g = this.geo.tools;
@@ -725,24 +759,32 @@ export class DoodleView extends TableView {
     this.sizeBtns.forEach((b, i) => b.classList.toggle('on', i === this.penSize));
   }
 
-  // The guesses so far, newest at the bottom, and your box (not while you draw).
+  // The guesses so far (and online, the room's chat), newest at the bottom, and your box:
+  // for guesses, and online for chat too, so it's there all game long.
   layoutSide(state) {
     const g = { ...this.geo.sideBox };
     // On tall screens the pens take the top of the space under the canvas.
-    if (!this.geo.wide && this.canDraw) {
+    if (!this.geo.wide && !this.geo.typing && this.canDraw) {
       const t = this.geo.tools.h + 8;
       g.y += t;
       g.h -= t;
     }
     setBox(this.sideEl, g);
-    const showForm = !!this.me?.isHuman && state.drawer !== this.seat && (state.phase === 'draw' || state.phase === 'pick');
+    const chat = !!this.me?.isHuman && !!this.handlers.chatOn();
+    const showForm = chat || (!!this.me?.isHuman && state.drawer !== this.seat && (state.phase === 'draw' || state.phase === 'pick'));
     this.formEl.classList.toggle('hidden', !showForm);
-    const can = this.canGuess;
+    const can = this.canType;
+    const guessing = this.canGuess;
     this.input.disabled = !can;
-    this.formEl.querySelector('button').disabled = !can;
-    this.input.placeholder = this.me?.guessed ? 'You got it!' : state.phase === 'pick' ? 'Get ready…' : 'Type your guess';
+    const go = this.formEl.querySelector('button');
+    go.disabled = !can;
+    go.textContent = guessing || !chat ? 'Guess' : 'Send';
+    this.input.placeholder = guessing ? 'Type your guess'
+      : !chat ? (this.me?.guessed ? 'You got it!' : 'Get ready…')
+      : this.me?.guessed && state.phase === 'draw' ? 'You got it! Chat here'
+      : 'Chat with the room';
     const feed = state.feed.filter((f) => f.kind !== 'close' || f.to === this.seat);
-    const key = `${feed.map((f) => f.no).join(',')}:${Math.round(g.h)}`;
+    const key = `${feed.map((f) => f.no).join(',')}:${this.chatLines.length}:${this.chatLines.at(-1)?.at ?? 0}:${Math.round(g.h)}`;
     if (key === this.feedKey) return;
     this.feedKey = key;
     const mine = (id) => id === this.seat && !!state.players[id]?.isHuman;
@@ -752,15 +794,26 @@ export class DoodleView extends TableView {
       const name = esc(mine(id) ? 'You' : p.name);
       return plain ? name : `<b style="color: ${colorOf(id)}">${name}</b>`;
     };
-    this.feedEl.innerHTML = feed
-      .map((f) => {
-        if (f.kind === 'miss') return `<p>${nameOf(f.by)} ${esc(f.text)}</p>`;
-        if (f.kind === 'close') return `<p class="close">${esc(f.text)}</p>`;
-        if (f.kind === 'got') return `<p class="got">${nameOf(f.by, true)} guessed it!${f.points ? ` +${f.points}` : ''}</p>`;
-        if (f.kind === 'drawing') return `<p class="info">${mine(f.by) ? 'You’re drawing' : `${nameOf(f.by, true)} is drawing`}</p>`;
-        return `<p class="info">${esc(f.text)}</p>`;
-      })
-      .join('');
+    const line = (f) => {
+      if (f.kind === 'miss') return `<p>${nameOf(f.by)} ${esc(f.text)}</p>`;
+      if (f.kind === 'close') return `<p class="close">${esc(f.text)}</p>`;
+      if (f.kind === 'got') return `<p class="got">${nameOf(f.by, true)} guessed it!${f.points ? ` +${f.points}` : ''}</p>`;
+      if (f.kind === 'drawing') return `<p class="info">${mine(f.by) ? 'You’re drawing' : `${nameOf(f.by, true)} is drawing`}</p>`;
+      return `<p class="info">${esc(f.text)}</p>`;
+    };
+    // A chat line shows as 💬 and the name in the seat's colour (yours as You).
+    const said = (c) => {
+      const id = c.seat ?? -1;
+      const who = id >= 0 && state.players[id] ? nameOf(id) : `<b>${esc(c.name)}</b>`;
+      return `<p class="chat">💬 ${c.mine ? '<b>You</b>' : who} ${esc(c.text)}</p>`;
+    };
+    const first = feed.length ? feed[0].no : Infinity;
+    const html = this.chatLines.filter((c) => c.after < first).map(said);
+    for (const f of feed) {
+      html.push(line(f));
+      for (const c of this.chatLines) if (c.after === f.no) html.push(said(c));
+    }
+    this.feedEl.innerHTML = html.join('');
     this.feedEl.scrollTop = this.feedEl.scrollHeight;
   }
 

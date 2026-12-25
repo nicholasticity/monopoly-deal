@@ -95,7 +95,8 @@ export class OnlineSession {
     this.closed = false;
 
     this.chat = new ChatPanel({ onSend: (text) => this.send('chat', { text }) });
-    this.chat.onUnseen = (entry) => this.hud.chatUnseen(entry);
+    // In Doodle, chat lines show among the guesses, so they don't pop up as well.
+    this.chat.onUnseen = (entry) => !(this.chatInDoodle() && !entry.system) && this.hud.chatUnseen(entry);
     this.lobby = new Lobby(this.chat, {
       addBot: () => this.send('addBot'),
       kick: (id) => this.send('kick', { id }),
@@ -244,6 +245,10 @@ export class OnlineSession {
         this.onLobby();
         break;
       case 'chat':
+        if (this.chatInDoodle() && !msg.system) {
+          const seat = this.mirror.state.players.findIndex((p) => p.memberId === msg.from);
+          this.view.addChat?.({ ...msg, seat: seat >= 0 ? seat : null, mine: msg.from === this.memberId });
+        }
         this.chat.add(msg);
         break;
       case 'aim':
@@ -374,6 +379,11 @@ export class OnlineSession {
       this.view.layout();
     }
     this.updateStatus();
+  }
+
+  // A Doodle game is on the table, where the room's chat shows among the guesses.
+  chatInDoodle() {
+    return this.mirror?.kind === 'doodle' && !this.needsAttach && this.room?.status === 'playing' && !!this.view?.addChat;
   }
 
   // Seat labels show who is a bot, offline, away or gone.

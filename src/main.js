@@ -118,6 +118,8 @@ views.leastcount.on('show', () => activeHuman()?.show?.());
 views.doodle.on('draw', (ops) => (online ? online.sendDoodle(ops) : game?.draw(views.doodle.seat, ops)));
 views.doodle.on('guess', (text) => !!activeHuman()?.submit?.(text));
 views.doodle.on('got', () => sound.play('set'));
+views.doodle.on('chatOn', () => !!online);
+views.doodle.on('chat', (text) => online?.send('chat', { text }));
 // Pool online: the others see our cue as we aim.
 views.pool.on('aim', (aim) => online?.sendAim(aim));
 
