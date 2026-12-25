@@ -499,7 +499,7 @@ export class DoodleView extends TableView {
     // Phones: two pills a row, or three once there are more than four opponents, so the
     // canvas keeps its room.
     const top = ins.top + 6;
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, portrait, max: BAR_MAX });
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, portrait, max: BAR_MAX, three: true });
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = oppBottom + gap;
     const wordH = small ? 34 : 42;

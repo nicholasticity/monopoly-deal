@@ -28,14 +28,15 @@ export function markPresence(el, p) {
 }
 
 // Places `k` pills of height `h` in rows from `top`, across `W` from `x0`. Phones: two
-// to a row (three once there are more than four), and every row spans the full width,
-// so there's never a lone pill floating in the middle. Wide screens: one row (two once
+// to a row (`three`: three once there are more than four, for a game whose pills carry
+// little), and every row spans the full width, so there's never a lone pill floating in
+// the middle. Wide screens: one row (two once
 // there are more than four), each pill at most `max` wide, centred. `rowGap` (default
 // `gap`) goes between rows: Poker leaves room for the cards that hang under each pill.
 // Returns the boxes and the bottom of the last row.
-export function pillRows({ k, x0, W, top, h, gap, portrait, max = Infinity, rowGap = gap }) {
+export function pillRows({ k, x0, W, top, h, gap, portrait, max = Infinity, rowGap = gap, three = false }) {
   if (k <= 0) return { bars: [], bottom: top - gap };
-  const per = portrait ? (k > 4 ? 3 : Math.min(k, 2)) : k > 4 ? Math.ceil(k / 2) : k;
+  const per = portrait ? (three && k > 4 ? 3 : Math.min(k, 2)) : k > 4 ? Math.ceil(k / 2) : k;
   const rows = Math.ceil(k / per);
   const wideW = Math.min((W - (per - 1) * gap) / per, max);
   const bars = [];
