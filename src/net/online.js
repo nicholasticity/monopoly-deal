@@ -104,6 +104,7 @@ export class OnlineSession {
       level: (level) => this.send('level', { level }),
       poolRules: (poolRules) => this.send('poolRules', { poolRules }),
       rounds: (rounds) => this.send('rounds', { rounds }),
+      laps: (laps) => this.send('laps', { laps }),
       stack: (stack) => this.send('stack', { stack }),
       blinds: (blinds) => this.send('blinds', { blinds }),
       game: (game) => this.send('game', { game }),

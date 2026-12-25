@@ -405,7 +405,8 @@ Draw a secret word while everyone else races to guess it, then pass the pen on.
 - **Points:** a right guess scores up to 250, more the sooner it comes. The drawer scores
   40 for each player who gets it, and 30 more if everyone does.
 - The turn ends when everyone has it or the time's up, and then the word shows. Everyone
-  draws three times with up to three players, twice with four or five, and once with more.
+  draws twice by default; pick 1 to 5 rounds (times everyone draws) on the start screen, or
+  in the lobby online.
   The most points wins; a tie is a shared win.
 
 Bots draw too: about 50 of the 1,000 or so words have a doodle the bots can draw, stroke by stroke

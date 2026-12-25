@@ -32,7 +32,7 @@ import { LiteratureGame } from '../src/literature/engine.js';
 import { LiteratureAI } from '../src/literature/ai.js';
 import { DoodleGame } from '../src/doodle/engine.js';
 import { DoodleAI } from '../src/doodle/ai.js';
-import { DRAW_SECONDS, PICK_SECONDS } from '../src/doodle/rules.js';
+import { DRAW_SECONDS, PICK_SECONDS, LAP_COUNTS, DEFAULT_LAPS } from '../src/doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
 import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor, POOL_RULES } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
@@ -111,6 +111,8 @@ export class Room {
     this.level = DEFAULT_LEVEL;
     // Least Count: how many rounds a game is.
     this.rounds = DEFAULT_ROUNDS;
+    // Doodle: how many times everyone draws.
+    this.laps = DEFAULT_LAPS;
     // Poker: starting stack and blinds (10/20 on 1,000).
     this.stack = DEFAULT_STACK;
     // Pool: 8-ball, or own sets (three to five players, a set of balls each).
@@ -344,6 +346,12 @@ export class Room {
   setRounds(m, n) {
     if (!this.isHost(m) || this.status !== 'lobby' || !ROUND_COUNTS.includes(n)) return;
     this.rounds = n;
+    this.broadcastRoom();
+  }
+
+  setLaps(m, n) {
+    if (!this.isHost(m) || this.status !== 'lobby' || !LAP_COUNTS.includes(n)) return;
+    this.laps = n;
     this.broadcastRoom();
   }
 
@@ -630,7 +638,7 @@ export class Room {
     const view = { sync: (g, ms) => sleep(ms * pace * this.timeScale) };
     // Doodle's turns run on the clock; tests (timeScale 0) keep them short.
     const doodle = this.kind === 'doodle' && this.timeScale < 1 ? { drawMs: Math.max(0.03, this.timeScale) * DRAW_SECONDS * 1000, pickMs: Math.max(0.03, this.timeScale) * PICK_SECONDS * 1000 } : {};
-    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, poolRules: this.poolRules, ...doodle });
+    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, poolRules: this.poolRules, ...doodle, ...(this.kind === 'doodle' && { laps: this.laps }) });
     this.game = game;
     this.status = 'playing';
     game.on((type, data) => this.onGameEvent(game, type, data));
@@ -868,6 +876,7 @@ export class Room {
       scoring: this.scoring,
       level: this.level,
       rounds: this.rounds,
+      laps: this.laps,
       stack: this.stack,
       blinds: this.blinds,
       max: maxFor(this.kind, this.poolRules),

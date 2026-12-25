@@ -175,6 +175,7 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
           case 'level': return room.setLevel(member, msg.level);
           case 'poolRules': return room.setPoolRules(member, msg.poolRules);
           case 'rounds': return room.setRounds(member, msg.rounds);
+          case 'laps': return room.setLaps(member, msg.laps);
           case 'stack': return room.setStack(member, msg.stack);
           case 'blinds': return room.setBlinds(member, msg.blinds);
           case 'game': return room.setGame(member, msg.game);

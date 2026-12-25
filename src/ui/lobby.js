@@ -4,6 +4,7 @@ import { WORD_COUNTS } from '../wordle/rules.js';
 import { SCORING } from '../judgement/rules.js';
 import { LEVELS } from '../sudoku/rules.js';
 import { ROUND_COUNTS } from '../leastcount/rules.js';
+import { LAP_COUNTS } from '../doodle/rules.js';
 import { STACKS, BLINDS, blindsKey } from '../poker/rules.js';
 import { icon, iconLabel } from './icons.js';
 import { morph } from './motion.js';
@@ -181,6 +182,17 @@ export class Lobby {
       this.roundsSeg.appendChild(b);
     }
     this.roundsRow.append(el('span', null, 'Rounds'), this.roundsSeg);
+    // Doodle: how many times everyone draws.
+    this.lapsRow = el('div', 'opt-row');
+    this.lapsRow.title = 'How many times everyone draws';
+    this.lapsSeg = el('div', 'seg');
+    for (const n of LAP_COUNTS) {
+      const b = el('button', null, String(n));
+      b.dataset.v = String(n);
+      b.addEventListener('click', () => this.isHost && this.actions.laps(n));
+      this.lapsSeg.appendChild(b);
+    }
+    this.lapsRow.append(el('span', null, 'Rounds'), this.lapsSeg);
     // Poker: starting stack and blinds.
     this.stackRow = el('div', 'opt-row');
     this.stackSeg = el('div', 'seg');
@@ -215,7 +227,7 @@ export class Lobby {
     this.startBtn = el('button', 'primary big', 'Start game');
     this.startBtn.addEventListener('click', () => this.actions.start());
     this.waitEl = el('p', 'muted waiting-host');
-    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.stackRow, this.blindsRow, this.poolRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
+    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.lapsRow, this.stackRow, this.blindsRow, this.poolRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
 
     const right = el('div', 'lobby-right');
     right.appendChild(el('div', 'section-title', 'Chat'));
@@ -356,6 +368,7 @@ export class Lobby {
     this.scoringHint.textContent = SCORING[room.scoring]?.hint ?? '';
     this.levelRow.style.display = room.game === 'sudoku' ? '' : 'none';
     this.roundsRow.style.display = room.game === 'leastcount' ? '' : 'none';
+    this.lapsRow.style.display = room.game === 'doodle' ? '' : 'none';
     const poker = room.game === 'poker';
     this.stackRow.style.display = this.blindsRow.style.display = poker ? '' : 'none';
     if (!this.switchReady) {
@@ -363,7 +376,7 @@ export class Lobby {
       this.switchReady = true;
     }
     this.cardsBtn.classList.toggle('on', this.switchLevel === 'top' && CARD_GAMES.has(room.game));
-    for (const [seg, value] of [[this.gameSeg, room.game], [this.wordsSeg, String(room.words)], [this.scoringSeg, room.scoring], [this.levelSeg, room.level], [this.roundsSeg, String(room.rounds)], [this.stackSeg, String(room.stack)], [this.blindsSeg, room.blinds], [this.poolSeg, room.poolRules ?? '8ball']]) {
+    for (const [seg, value] of [[this.gameSeg, room.game], [this.wordsSeg, String(room.words)], [this.scoringSeg, room.scoring], [this.levelSeg, room.level], [this.roundsSeg, String(room.rounds)], [this.lapsSeg, String(room.laps)], [this.stackSeg, String(room.stack)], [this.blindsSeg, room.blinds], [this.poolSeg, room.poolRules ?? '8ball']]) {
       const buttons = seg === this.gameSeg ? seg.querySelectorAll('button[data-v]') : seg.children;
       for (const b of buttons) {
         b.classList.toggle('on', b.dataset.v === value);

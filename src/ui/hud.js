@@ -7,6 +7,7 @@ import { DECK_STYLES, deckStyle, setDeckStyle, suitLook, rankName, restyle } fro
 import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, pickerLevels, POOL_RULES as POOL_GAMES } from '../game/settings.js';
 import { COLORS as DOODLE_COLORS, SIZES as DOODLE_SIZES, DRAW_SECONDS, PICK_SECONDS, doodleOf } from '../doodle/rules.js';
 import { buildDeck as leastCountDeck, ROUND_COUNTS, DEFAULT_ROUNDS, CAUGHT } from '../leastcount/rules.js';
+import { LAP_COUNTS, lapCount } from '../doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../poker/rules.js';
 import { SCORING, DEFAULT_SCORING } from '../judgement/rules.js';
 import { WORD_COUNTS } from '../wordle/rules.js';
@@ -926,6 +927,7 @@ export class Hud {
           <p class="muted small" id="opt-scoring-hint"></p>
           <div class="opt-row" id="opt-words-row"><span>Words</span><div class="seg" id="opt-words">${WORD_COUNTS.map((n) => `<button data-v="${n}" class="${n === defaults.words ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-rounds-row"><span>Rounds</span><div class="seg" id="opt-rounds">${ROUND_COUNTS.map((n) => `<button data-v="${n}" class="${n === (ROUND_COUNTS.includes(defaults.rounds) ? defaults.rounds : DEFAULT_ROUNDS) ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+          <div class="opt-row" id="opt-laps-row" title="How many times everyone draws"><span>Rounds</span><div class="seg" id="opt-laps">${LAP_COUNTS.map((n) => `<button data-v="${n}" class="${n === lapCount(defaults.laps) ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-stack-row"><span>Stack</span><div class="seg" id="opt-stack">${STACKS.map((n) => `<button data-v="${n}" class="${n === (STACKS.includes(defaults.stack) ? defaults.stack : DEFAULT_STACK) ? 'on' : ''}">${n.toLocaleString('en-US')}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-blinds-row"><span>Blinds</span><div class="seg" id="opt-blinds">${BLINDS.map((b) => `<button data-v="${blindsKey(b)}" class="${blindsKey(b) === (BLINDS.some((x) => blindsKey(x) === defaults.blinds) ? defaults.blinds : blindsKey(DEFAULT_BLINDS)) ? 'on' : ''}">${blindsKey(b)}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-bots-row"><span>Computer</span><div class="seg" id="opt-bots">${Object.entries(BOT_LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === (BOT_LEVELS[defaults.poolLevel] ? defaults.poolLevel : DEFAULT_BOT_LEVEL) ? 'on' : ''}">${l.name}</button>`).join('')}</div></div>
@@ -979,6 +981,9 @@ export class Hud {
       // Least Count: how many rounds.
       const roundsPick = seg('#opt-rounds');
       $b('#opt-rounds-row').hidden = this.game !== 'leastcount';
+      // Doodle: how many times everyone draws.
+      const lapsPick = seg('#opt-laps');
+      $b('#opt-laps-row').hidden = this.game !== 'doodle';
       // Poker: starting stack and blinds.
       const stackPick = seg('#opt-stack');
       const blindsPick = seg('#opt-blinds');
@@ -1025,7 +1030,7 @@ export class Hud {
 
       const finish = (choice) => {
         close();
-        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), poolRules: pool ? poolPick() : defaults.poolRules, rounds: Number(roundsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
+        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), poolRules: pool ? poolPick() : defaults.poolRules, rounds: Number(roundsPick()), laps: Number(lapsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
       };
       const onlineName = () => {
         const name = nameInput.value.trim();

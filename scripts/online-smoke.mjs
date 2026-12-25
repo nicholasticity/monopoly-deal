@@ -481,6 +481,7 @@ async function playRound(clients, addBots = 0) {
     const ids = results[0].winnerIds;
     const { players, history, turns } = clients[0].mirror.state;
     if (history.length !== turns) fail(`drew ${history.length} of ${turns} turns`);
+    if (turns !== players.length) fail(`${turns} turns for ${players.length} players at one round`);
     const best = Math.max(...players.map((p) => p.score));
     if (players.some((p) => (p.score === best) !== ids.includes(p.id))) fail('wrong Doodle winners');
     // Every player saw each drawing the same, the people's drawings included.
@@ -756,6 +757,12 @@ await playRound(clients, 2);
 const toDoodle = alice.next('room', (m) => m.room.game === 'doodle');
 alice.send('game', { game: 'doodle' });
 await toDoodle;
+// The host picks how many times everyone draws: once, here.
+const oneLap = alice.next('room', (m) => m.room.laps === 1);
+bob2.send('laps', { laps: 1 });
+alice.send('laps', { laps: 9 });
+alice.send('laps', { laps: 1 });
+await oneLap;
 for (const c of clients) c.inks = new Map();
 await playRound(clients);
 

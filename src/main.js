@@ -27,6 +27,7 @@ import * as LeastCountUI from './ui/leastcount.js';
 import { LeastCountGame } from './leastcount/engine.js';
 import { LeastCountAI } from './leastcount/ai.js';
 import { roundCount } from './leastcount/rules.js';
+import { lapCount } from './doodle/rules.js';
 import { Hud } from './ui/hud.js';
 import { HumanController } from './ui/human.js';
 import { TrickHuman, trickStatus, gameInfo, gameResult, scoreTable, turnToast } from './ui/tricks.js';
@@ -89,7 +90,7 @@ if (!localStorage.getItem('md-keys')) {
   localStorage.setItem('md-keys', '2');
 }
 const lastGame = localStorage.getItem('md-game');
-let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), poolLevel: localStorage.getItem('md-pool-level') || 'normal', poolRules: localStorage.getItem('md-pool-rules') === 'sets' ? 'sets' : '8ball', rounds: roundCount(Number(localStorage.getItem('md-rounds'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
+let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), poolLevel: localStorage.getItem('md-pool-level') || 'normal', poolRules: localStorage.getItem('md-pool-rules') === 'sets' ? 'sets' : '8ball', rounds: roundCount(Number(localStorage.getItem('md-rounds'))), laps: lapCount(Number(localStorage.getItem('md-laps'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
 
 const activeHuman = () => (online ? online.human : human);
 
@@ -246,7 +247,7 @@ function newGame(opts) {
   for (let i = 0; i < opts.opponents; i++) players.push({ name: BOT_NAMES[i], controller: new Bot({ delay: botDelay(kind), ...(kind === 'pool' && { level: opts.poolLevel }) }) });
   // Wordle on your own has no clock: a word lasts until you get it or run out of guesses.
   const untimed = kind === 'wordle' && !opts.opponents;
-  game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, stack: opts.stack, blinds: opts.blinds, poolRules: opts.poolRules, ...(untimed && { roundMs: 0 }) });
+  game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, laps: opts.laps, stack: opts.stack, blinds: opts.blinds, poolRules: opts.poolRules, ...(untimed && { roundMs: 0 }) });
   // In Wordle the speed is only how fast the bots think, and pool's shots play out in real time.
   view.pace = paceFor(kind);
   hud.clearLog();
@@ -360,6 +361,7 @@ async function startFlow(notice = null, home = false) {
   if (settings.poolLevel) localStorage.setItem('md-pool-level', settings.poolLevel);
   if (kind === 'pool') localStorage.setItem('md-pool-rules', settings.poolRules);
   localStorage.setItem('md-rounds', settings.rounds);
+  localStorage.setItem('md-laps', settings.laps ?? lapCount());
   localStorage.setItem('md-stack', settings.stack ?? DEFAULT_STACK);
   localStorage.setItem('md-blinds', settings.blinds ?? blindsKey(DEFAULT_BLINDS));
   if (opts.mode === 'solo') {

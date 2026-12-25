@@ -8,11 +8,10 @@
 // offerWords was given; a guess goes to the 'guess' handler, which says whether it
 // was taken.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
+import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
 import { WIDTH, HEIGHT, COLORS, SIZES, ERASER } from '../doodle/rules.js';
 import { wordFor } from '../ui/doodle.js';
 
-// Widest an opponent's bar gets on wide screens (px).
-const BAR_MAX = 260;
 // How often your pen's points go out while you draw (ms). Online rooms allow a dozen
 // messages a second in all, so a few a second leaves room for chat and voice.
 const FLUSH_MS = 160;
@@ -74,7 +73,7 @@ function paint(ctx, strokes, scale) {
 export class DoodleView extends TableView {
   constructor(container) {
     super(container);
-    this.root.classList.add('doodle');
+    this.root.classList.add('doodle', 'pills');
     for (const { spot, label } of Object.values(this.spots)) {
       spot.classList.add('hidden');
       label.classList.add('hidden');
@@ -495,19 +494,12 @@ export class DoodleView extends TableView {
 
     const x0 = pad;
     const W = w - 2 * pad;
-    // Phones: two bars a row, or three once there are more than four opponents, so the
-    // canvas keeps its room.
-    const cols = Math.max(1, portrait ? (k > 4 ? 3 : Math.min(k, 2)) : k > 4 ? Math.ceil(k / 2) : k);
-    const colW = Math.min((W - (cols - 1) * gap) / cols, portrait ? Infinity : BAR_MAX);
     const top = ins.top + 6;
-    const bars = [];
-    for (let i = 0; i < k; i++) {
-      const row = Math.floor(i / cols);
-      const inRow = Math.min(cols, k - row * cols);
-      const rowX = x0 + (W - (inRow * colW + (inRow - 1) * gap)) / 2;
-      bars.push({ x: rowX + (i % cols) * (colW + gap), y: top + row * (bar + gap), w: colW, h: bar });
-    }
-    const oppBottom = k ? top + Math.ceil(k / cols) * (bar + gap) - gap : top - gap;
+    // One width for every pill; three to a row on phones once there are more than four
+    // opponents (theirs carry little), yours staying full size.
+    const pillW = pillWidth(small, W);
+    const oppW = portrait && k > 4 ? Math.min(pillW, (W - 2 * gap) / 3) : pillW;
+    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: oppW });
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = oppBottom + gap;
     const wordH = small ? 34 : 42;
@@ -534,7 +526,7 @@ export class DoodleView extends TableView {
     if (band) {
       ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
       tools = { x: x0, y: side.y, w: W, h: 0 };
-      me = { x: x0, y: meY, w: W, h: head };
+      me = mePill(x0, W, meY, pillW, head);
     } else if (wide) {
       const sideW = clamp(W * 0.28, 220, 320);
       const areaW = W - sideW - gap;
@@ -546,7 +538,7 @@ export class DoodleView extends TableView {
       paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
       tools = { x: px, y: paper.y + ph + gap, w: pw, h: toolsH(rowsFor(pw)) };
       side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(160, tools.y + tools.h - areaTop) };
-      me = { x: px, y: meY, w: total, h: head };
+      me = mePill(px, total, meY, pillW, head);
     } else {
       // Under the canvas: the status line (on tall screens it sits here, in a band of its
       // own), then the pens or your box, then a few lines of guesses.
@@ -563,7 +555,7 @@ export class DoodleView extends TableView {
       const sy = paper.y + ph + band;
       tools = { x: x0, y: sy, w: W, h: toolsH(rowsFor(W)) };
       side = { x: x0, y: sy, w: W, h: Math.max(feedMin + formH, end - sy) };
-      me = { x: x0, y: meY, w: W, h: head };
+      me = mePill(x0, W, meY, pillW, head);
     }
     const word = typingWord ?? { x: paper.x, y: areaTop, w: paper.w, h: wordH };
     // The HUD puts the status line just above `hand`: on tall screens, between the canvas
@@ -649,20 +641,19 @@ export class DoodleView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 220);
     panel.el.classList.toggle('wbar', !mine);
-    const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-    const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
+    markPresence(panel.el, p);
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
-    // Narrow bars (three to a row on phones) get the marks without their words.
-    const tight = r.w < 150;
+    // Narrow pills (three to a row on phones), and yours with its clock, get the marks
+    // without their words, so the name keeps its room.
+    const tight = r.w < 150 || (mine && r.w < 260);
     const doing = state.phase === 'pick' ? 'Picking' : 'Drawing';
     const how = state.drawer === p.id && live ? `<span class="chip pen" title="${doing}">✏️${tight ? '' : ` ${doing}`}</span>`
       : p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${how}${gained}${clockChip}${score}</span>`;
+    const html = pillHead(p, { mine, chips: `${how}${gained}${clockChip}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
