@@ -29,8 +29,12 @@ export const MAX_STROKE_POINTS = 1200;
 export const MAX_POINTS = 60000;
 export const MAX_OPS = 24;
 
-// How many times round the table: everyone draws this many times.
+// How many times round the table: everyone draws this many times. Players pick 1 to 5
+// ("Rounds" on the start screen and in the lobby); with no pick, fewer the more players.
 export const lapsFor = (n) => (n <= 3 ? 3 : n <= 5 ? 2 : 1);
+export const LAP_COUNTS = [1, 2, 3, 4, 5];
+export const DEFAULT_LAPS = 2;
+export const lapCount = (n) => (LAP_COUNTS.includes(n) ? n : DEFAULT_LAPS);
 
 // A guess as it's compared: lower case, letters and single spaces only.
 export const normalize = (s) => (typeof s === 'string' ? s.toLowerCase().replace(/[^a-z ]+/g, '').replace(/\s+/g, ' ').trim() : '');
