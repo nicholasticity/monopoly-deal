@@ -302,8 +302,9 @@ export class RoomMusic {
   // Keeps this player to the room's song and place.
   async sync() {
     const cur = this.current;
-    if (Date.now() < this.holdUntil) return;
+    const held = Date.now() < this.holdUntil;
     if (!this.on || !cur) {
+      if (held) return;
       if (this.ready && !cur) this.player.stopVideo();
       this.loadedKey = null;
       this.tapBtn.classList.add('hidden');
@@ -333,6 +334,8 @@ export class RoomMusic {
       return;
     }
     if (!this.ready) return;
+    // A new player may get ready meanwhile (see refresh), but stays silent until then.
+    if (held) return;
     const want = this.position;
     if (this.loadedKey !== cur.key) {
       this.loadedKey = cur.key;
@@ -365,8 +368,9 @@ export class RoomMusic {
 
   // Voice chat just let go of the microphone on an Android phone. A song that started
   // while the phone was in its call sound stays tinny until the player has been gone
-  // long enough (ms) for the phone to close that sound, so close it and start a new one
-  // then, at the room's place.
+  // long enough (ms) for the phone to close that sound, so close it and start the song
+  // again then, at the room's place. The new player gets ready straight away (it makes
+  // no sound until it has a song), so the song only has to load when the wait is over.
   refresh(ms) {
     if (!this.player || this.player === 'loading') return;
     const playing = this.ready && this.state.playing && this.current && !this.muted && this.volume > 0;
@@ -377,7 +381,8 @@ export class RoomMusic {
     this.holdUntil = Date.now() + ms;
     clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => this.sync(), ms + 50);
-    if (playing) this.toast('The music stops for a few seconds while your phone switches back from call sound.', 'info');
+    this.sync();
+    if (playing) this.toast('Music is back in a few seconds, in full sound.', 'info');
   }
 
   // The page is back from the background: catch up with the room straight away.

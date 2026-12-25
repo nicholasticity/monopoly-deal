@@ -12,9 +12,10 @@ const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainC
 // that mode keeps it until it has been stopped for a few seconds, even after the
 // microphone is let go. So there the game lets go of the microphone whenever it isn't
 // needed (also while muted), and then restarts its own sound once the old call sound
-// has closed (CALL_SOUND_CLOSE_MS: Chrome closes an unused sound path after 5 s).
+// has closed. Chrome closes an unused sound path 5 s after it was last used, and until
+// then hands it to any new sound, so the wait can't be shorter than that.
 export const callSoundMode = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent ?? '');
-export const CALL_SOUND_CLOSE_MS = 7000;
+export const CALL_SOUND_CLOSE_MS = 5500;
 
 export const voiceSupported = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
 
