@@ -237,11 +237,16 @@ export class Hud {
     });
   }
 
+  // The game's name in the top bar and the tab (the home screen shows the site's instead).
+  showBrand(kind) {
+    this.brandEl.innerHTML = brand(kind);
+    this.title = document.title = `${GAMES[kind].name} · ${SITE}`;
+  }
+
   // The game on the table: its name in the top bar and the tab, and the HUD pieces it uses.
   setGame(kind) {
     this.game = kind;
-    this.brandEl.innerHTML = brand(kind);
-    this.title = document.title = `${GAMES[kind].name} · ${SITE}`;
+    this.showBrand(kind);
     // Call Bridge and Judgement share their HUD pieces ("tricks").
     for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
     // The deck and discard counts come back with the next Monopoly Deal game.
