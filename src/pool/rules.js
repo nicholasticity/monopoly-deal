@@ -128,9 +128,10 @@ export function judgeShot({ before, events, groups, team, brk }) {
 // makes up the extras, five each for three players, four for four, three for five.
 
 export const SET_PLAYERS = [3, 4, 5];
-// One colour per seat, picked to stay apart on green cloth and on a small screen.
-export const SET_COLORS = ['#e8322e', '#2f6df0', '#f6c615', '#9b4dea', '#ff8a1e'];
-export const SET_NAMES = ['Red', 'Blue', 'Yellow', 'Purple', 'Orange'];
+// One colour per seat, picked to stand apart from each other, from the blue cloth and
+// from the white cue ball and black 8 on a small screen.
+export const SET_COLORS = ['#e8322e', '#f6c615', '#1fb24a', '#a24bf0', '#ff8a1e'];
+export const SET_NAMES = ['Red', 'Yellow', 'Green', 'Purple', 'Orange'];
 export const setSize = (n) => (n <= 3 ? 5 : n === 4 ? 4 : 3);
 // Each seat's balls: ids 1–7 and 9 upwards in order (8 stays the 8).
 export function setsFor(n) {

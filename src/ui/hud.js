@@ -1209,7 +1209,7 @@ const POOL_RULES = `
       <p><b>Shot clock (online):</b> each shot has a minute. Run out and it's a foul: the other side gets ball in hand (on the break, they break instead). Run out twice in a row and your shots keep passing the same way until you tap I'm back.</p>
       <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds.</p>
       <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>
-      <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. It plays like 8-ball, but everyone is for themselves and has their own <b>set of balls in their own colour</b> (red, blue, yellow, purple, orange): five each with three players, four each with four, three each with five. Your card shows your colour.</p>
+      <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. It plays like 8-ball, but everyone is for themselves and has their own <b>set of balls in their own colour</b> (red, yellow, green, purple, orange): five each with three players, four each with four, three each with five. Your card shows your colour.</p>
       <ul>
         <li>Hit one of <b>your own</b> balls first. Pot one of yours and you shoot again. Turns go round the table.</li>
         <li>Potting someone else’s ball isn’t a foul, but it stays down, and that helps them.</li>

@@ -669,6 +669,8 @@ export class PoolView extends TableView {
     setBox(this.hintEl, hint);
     this.cardsEl.style.setProperty('--card-w', `${cards.cardW}px`);
     this.cardsEl.style.setProperty('--vs-w', `${cards.vsW}px`);
+    // Own sets lay their cards out with their own gap (no VS between them).
+    this.cardsEl.style.gap = state.mode === 'sets' ? `${cards.gap}px` : '';
     this.layoutCards();
     // A new shot: replay it.
     if (state.shot && state.shot.no !== this.played) {
