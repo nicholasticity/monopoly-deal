@@ -254,8 +254,9 @@ export class LeastCountView extends TrickView {
     this.actionsEl.classList.toggle('hidden', !on);
     if (!on) return;
     const bar = this.geo.panels[0];
+    const { span } = this.geo;
     const h = 40;
-    setBox(this.actionsEl, { x: bar.x, y: bar.y - h - 6, w: bar.w, h });
+    setBox(this.actionsEl, { x: span.x, y: bar.y - h - 6, w: span.w, h });
     const cards = me.hand.filter((c) => this.picked.has(c.id));
     const kind = throwKind(cards);
     const worth = cards.reduce((s, c) => s + value(c, state.wild), 0);
