@@ -293,7 +293,7 @@ export class WordleView extends TableView {
       panel.clockEl = panel.head.querySelector('.wclock');
     }
     // Opponents' latest guess as a row of squares, without the letters (online they're
-    // not sent), and how many of their six they've used.
+    // not sent). Their guesses so far show on hover.
     panel.mini.classList.toggle('hidden', mine);
     if (mine) return;
     const marks = p.guesses.map((g) => g.mark);
@@ -301,7 +301,7 @@ export class WordleView extends TableView {
     if (key !== panel.miniKey) {
       panel.miniKey = key;
       const last = [...(marks.at(-1) ?? ' '.repeat(LENGTH))].map((m) => `<i class="${m.trim()}"></i>`).join('');
-      panel.mini.innerHTML = `<b>${last}</b><em>${marks.length}/${MAX_GUESSES}</em>`;
+      panel.mini.innerHTML = `<b>${last}</b>`;
     }
     // Once the word's over, their guesses on hover.
     const words = p.guesses.map((g) => g.word).filter(Boolean);

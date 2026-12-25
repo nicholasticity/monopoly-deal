@@ -188,7 +188,9 @@ export class PokerView extends TrickView {
     const meW = portrait ? W : Math.min(W, 560);
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
     const top = ins.top + 6;
-    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, portrait, max: 300 });
+    // A second row of pills goes below the cards hanging under the first (layoutOpp).
+    const rowGap = Math.round(46 * RATIO * 0.92) + 6;
+    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, portrait, max: 300, rowGap });
     panels.push(...rowsOf.bars);
     const oppBottom = rowsOf.bottom + gap;
     // Hole cards hang under each opponent's bar; keep the board clear of them.

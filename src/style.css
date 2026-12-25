@@ -2633,12 +2633,10 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.pills .seat-panel.is-left, .board.pills .seat-panel.is-offline { opacity: 0.55; }
 .board.pills .seat-panel.is-away .seat-name { color: var(--muted); }
 
-/* Wordle: an opponent's latest guess as a row of squares, and how many of six they've used. */
-.board.pills .wmini { display: flex; align-items: center; gap: 5px; margin: 0 9px 0 1px; }
+/* Wordle: an opponent's latest guess as a row of squares. */
+.board.pills .wmini { display: flex; align-items: center; margin: 0 10px 0 1px; }
 .board.pills .wmini b { display: flex; gap: 2px; }
 .board.pills .wmini i { border-radius: 2px; }
-.board.pills .wmini em { color: var(--muted); font-size: 0.66rem; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
-.board.pills .seat-panel.compact .wmini em { display: none; }
 
 /* Sudoku: each pill fills up in its player's colour as they fill their grid (--prog). */
 .board.sudoku.pills .seat-panel::before {
