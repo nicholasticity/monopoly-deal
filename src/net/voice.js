@@ -8,11 +8,13 @@ const REDIAL_MS = [2000, 5000, 10000]; // waits before calling again after a fai
 const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
 
 // Android switches the whole phone to its phone-call sound while a page holds the
-// microphone: mono and tuned for speech, so music sounds tinny. Sound that starts in
-// that mode keeps it until it has been stopped for a few seconds, even after the
-// microphone is let go. So there the game lets go of the microphone whenever it isn't
-// needed (also while muted), and then restarts its own sound once the old call sound
-// has closed (CALL_SOUND_CLOSE_MS: Chrome closes an unused sound path after 5 s).
+// microphone: mono and tuned for speech (on Bluetooth earbuds, their call channel), so
+// music sounds tinny. Sound that was already playing goes back to normal the moment the
+// microphone is let go of, but sound that started in that mode keeps it until it has
+// been stopped for a few seconds. So there the game lets go of the microphone whenever
+// it isn't needed (also while muted), and restarts only the sound that started during
+// the call, once the old call sound has closed (CALL_SOUND_CLOSE_MS: Chrome closes an
+// unused sound path 5 s after it was last used, and hands it to new sound till then).
 export const callSoundMode = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent ?? '');
 export const CALL_SOUND_CLOSE_MS = 7000;
 
@@ -49,7 +51,9 @@ export class VoiceChat {
     this.onNotice = () => {};
     // The microphone stopped while the page was in the background (phones do that).
     this.onLost = () => {};
-    // The microphone was let go of, on a phone with call sound (see callSoundMode).
+    // The microphone was opened, or let go of, on a phone with call sound (see
+    // callSoundMode).
+    this.onMicTaken = () => {};
     this.onMicReleased = () => {};
     // Mute by letting go of the microphone, not just silencing it.
     this.releaseOnMute = callSoundMode;
@@ -100,6 +104,7 @@ export class VoiceChat {
     this.stream = stream;
     this.muted = false;
     this.watchMic(stream.getAudioTracks()[0]);
+    if (callSoundMode) this.onMicTaken();
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.selfMeter = this.meter(stream);
     this.timer = setInterval(() => this.listen(), 100);
@@ -167,6 +172,7 @@ export class VoiceChat {
   useMic(track) {
     this.stream.addTrack(track);
     this.watchMic(track);
+    if (callSoundMode) this.onMicTaken();
     this.selfMeter = this.meter(new MediaStream([track]));
     for (const peer of this.peers.values()) {
       audioSender(peer.pc)

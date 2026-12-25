@@ -57,6 +57,9 @@ export class RoomMusic {
     this.tries = 0;
     // No player until then (see refresh).
     this.holdUntil = 0;
+    // The phone is in its call sound (see setInCall), and the song started in it.
+    this.inCall = false;
+    this.callSound = false;
     this.onChange = () => {};
     this.build();
     this.tick = setInterval(() => this.sync(), TICK_MS);
@@ -244,6 +247,7 @@ export class RoomMusic {
     if (!on) {
       this.player?.destroy?.();
       this.player = null;
+      this.callSound = false;
       this.ready = false;
       this.loadedKey = null;
       this.expanded = false;
@@ -363,11 +367,21 @@ export class RoomMusic {
     }
   }
 
+  // Android: whether voice chat holds the microphone, which puts the phone in its call
+  // sound. A song that starts (or picks up again) meanwhile stays in it until the player
+  // is restarted once the microphone is let go of; a song that was already playing
+  // goes back to full sound by itself.
+  setInCall(on, ms = 0) {
+    this.inCall = on;
+    if (!on && this.callSound) this.refresh(ms);
+  }
+
   // Voice chat just let go of the microphone on an Android phone. A song that started
   // while the phone was in its call sound stays tinny until the player has been gone
   // long enough (ms) for the phone to close that sound, so close it and start a new one
   // then, at the room's place.
   refresh(ms) {
+    this.callSound = false;
     if (!this.player || this.player === 'loading') return;
     const playing = this.ready && this.state.playing && this.current && !this.muted && this.volume > 0;
     this.player.destroy?.();
@@ -389,6 +403,7 @@ export class RoomMusic {
   onPlayerState(s) {
     const YTS = window.YT.PlayerState;
     if (s === YTS.PLAYING) {
+      if (this.inCall) this.callSound = true;
       this.tries = 0;
       this.tapBtn.classList.add('hidden');
     }
@@ -409,6 +424,7 @@ export class RoomMusic {
     clearInterval(this.tick);
     clearTimeout(this.refreshTimer);
     if (this.player && this.player !== 'loading') this.player.destroy?.();
+    this.callSound = false;
     this.player = null;
     this.el.remove();
   }

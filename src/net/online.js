@@ -120,11 +120,15 @@ export class OnlineSession {
     // Phones may stop the microphone while the game is in the background: back into
     // voice on return (if the browser still allows the microphone without asking).
     this.voice.onLost = () => sessionStorage.setItem(VOICE_KEY, '1');
-    // On Android the phone leaves its call sound, but sound that started during it stays
-    // tinny until restarted (see callSoundMode in voice.js).
+    // On Android the phone is in its call sound while the microphone is open, and sound
+    // that starts then stays tinny until restarted (see callSoundMode in voice.js).
+    this.voice.onMicTaken = () => {
+      sound.setInCall(true);
+      this.music.setInCall(true);
+    };
     this.voice.onMicReleased = () => {
-      sound.refresh(CALL_SOUND_CLOSE_MS);
-      if (!this.closed) this.music.refresh(CALL_SOUND_CLOSE_MS);
+      sound.setInCall(false, CALL_SOUND_CLOSE_MS);
+      this.music.setInCall(false, CALL_SOUND_CLOSE_MS);
     };
     // Back from another app or tab. Phones may have paused the sound or dropped the
     // connection meanwhile, so pick it all up again at once.
