@@ -2072,7 +2072,6 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .board.sudoku { background: radial-gradient(ellipse at 50% 42%, #1f2c3d 0%, #141c27 55%, #090d12 100%); }
 
 .chip.smiss.some { color: #ff8f8f; }
-.chip.sprog i { font-style: normal; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.68rem; color: var(--gold); margin-right: 4px; }
 
 /* Your grid. --cell: one cell's width. Box edges are thick, the rest thin. */
 .sudoku-board {

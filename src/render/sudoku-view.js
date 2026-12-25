@@ -211,8 +211,9 @@ export class SudokuView extends TableView {
     const x0 = pad;
     const W = w - 2 * pad;
     const top = ins.top + 6;
-    // One width for every pill, yours included.
-    const pillW = pillWidth(small, W);
+    // One width for every pill, yours included: a little wider here, for the counts and
+    // the tiny grid.
+    const pillW = Math.min(W, pillWidth(small, W) + 26);
     const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
@@ -337,10 +338,9 @@ export class SudokuView extends TableView {
     markPresence(panel.el, p);
     const status = p.solved ? '<span class="chip got">✓ Done</span>' : p.done ? '<span class="chip out">✗ Out</span>' : '';
     // Same count as everyone else (cells filled of the cells that started empty). Yours
-    // is on your own bar, marked You, and updates whenever the state does.
-    const yours = mine && p.isHuman;
+    // is on your own pill and updates whenever the state does.
     const progress = state.phase !== 'setup' && !p.solved
-      ? `<span class="chip sprog" title="Cells filled">${yours ? '<i>You</i>' : ''}${p.filled}/${state.empty}</span>`
+      ? `<span class="chip sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
       : '';
     const limit = state.limited ? `/${MAX_MISTAKES}` : '';
     const mistakes = state.phase === 'setup' ? '' : `<span class="chip smiss${p.mistakes ? ' some' : ''}" title="Mistakes">✕ ${p.mistakes}${mine ? limit : ''}</span>`;
