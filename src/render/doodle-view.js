@@ -704,9 +704,8 @@ export class DoodleView extends TableView {
     // Narrow pills (three to a row on phones), and yours with its clock, get the marks
     // without their words, so the name keeps its room.
     const tight = r.w < 150 || (mine && r.w < 260);
-    const doing = state.phase === 'pick' ? 'Picking' : 'Drawing';
-    const how = state.drawer === p.id && live ? `<span class="chip pen" title="${doing}">✏️${tight ? '' : ` ${doing}`}</span>`
-      : p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
+    // The drawer's pill is already lit up, so it needs no "Drawing" mark as well.
+    const how = state.drawer !== p.id && p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
