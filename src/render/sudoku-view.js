@@ -213,7 +213,7 @@ export class SudokuView extends TableView {
     const top = ins.top + 6;
     // One width for every pill, yours included: a little wider here, for the counts and
     // the tiny grid.
-    const pillW = Math.min(W, pillWidth(small, W) + 26);
+    const pillW = Math.min(small ? (W - gap) / 2 : W, pillWidth(small, W) + 26);
     const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;

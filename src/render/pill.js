@@ -28,8 +28,8 @@ export function markPresence(el, p) {
 }
 
 // How wide a pill is: one width for every pill in a game, yours included, so none is
-// fatter than the rest. Long names end in "…".
-export const pillWidth = (small, W) => Math.min(W, small ? 210 : 240);
+// fatter than the rest. Long names end in "…". Phones always fit two to a row.
+export const pillWidth = (small, W) => Math.min(W, small ? Math.min(224, (W - 8) / 2) : 240);
 
 // Places `k` pills, each `pw` wide and `h` tall, in rows from `top`, centred across `W`
 // from `x0`: as many to a row as fit (`perRow` caps it), the rows as even as they can be,
