@@ -5,6 +5,18 @@ const TALKING_LEVEL = 0.02; // loudness (RMS of the waveform) that counts as tal
 const TALKING_HOLD_MS = 350; // keeps the light on through short pauses
 const GATHER_MS = 2500; // longest wait for network routes before sending an offer
 const REDIAL_MS = [2000, 5000, 10000]; // waits before calling again after a failure
+const MIC = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+
+// Android switches the whole phone to its phone-call sound while a page holds the
+// microphone: mono and tuned for speech (on Bluetooth earbuds, their call channel), so
+// music sounds tinny. Sound that was already playing goes back to normal the moment the
+// microphone is let go of, but sound that started in that mode keeps it until it has
+// been stopped for a few seconds. So there the game lets go of the microphone whenever
+// it isn't needed (also while muted), and restarts only the sound that started during
+// the call, once the old call sound has closed (CALL_SOUND_CLOSE_MS: Chrome closes an
+// unused sound path 5 s after it was last used, and hands it to new sound till then).
+export const callSoundMode = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent ?? '');
+export const CALL_SOUND_CLOSE_MS = 7000;
 
 export const voiceSupported = () => !!(window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection);
 
@@ -24,6 +36,11 @@ function gathered(pc) {
   });
 }
 
+// The sender that carries our microphone on a connection.
+function audioSender(pc) {
+  return pc.getTransceivers().find((t) => !t.stopped && (t.sender.track?.kind === 'audio' || t.receiver.track?.kind === 'audio'))?.sender ?? null;
+}
+
 export class VoiceChat {
   // send(type, data) goes to the room server.
   constructor(send) {
@@ -34,6 +51,13 @@ export class VoiceChat {
     this.onNotice = () => {};
     // The microphone stopped while the page was in the background (phones do that).
     this.onLost = () => {};
+    // The microphone was opened, or let go of, on a phone with call sound (see
+    // callSoundMode).
+    this.onMicTaken = () => {};
+    this.onMicReleased = () => {};
+    // Mute by letting go of the microphone, not just silencing it.
+    this.releaseOnMute = callSoundMode;
+    this.micTurn = 0;
     this.iceServers = [];
     this.selfId = null;
     this.members = [];
@@ -50,9 +74,9 @@ export class VoiceChat {
   }
 
   // Leave voice if the microphone goes away (unplugged, or stopped by the phone).
-  watchMic(stream) {
-    stream.getAudioTracks()[0]?.addEventListener('ended', () => {
-      if (this.stream !== stream) return;
+  watchMic(track) {
+    track?.addEventListener('ended', () => {
+      if (!this.stream?.getAudioTracks().includes(track)) return;
       const away = document.hidden;
       this.leave();
       if (away) this.onLost();
@@ -72,14 +96,15 @@ export class VoiceChat {
     this.joining = true;
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia(MIC);
     } finally {
       this.joining = false;
     }
     if (this.closed) return stream.getTracks().forEach((t) => t.stop());
     this.stream = stream;
     this.muted = false;
-    this.watchMic(stream);
+    this.watchMic(stream.getAudioTracks()[0]);
+    if (callSoundMode) this.onMicTaken();
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.selfMeter = this.meter(stream);
     this.timer = setInterval(() => this.listen(), 100);
@@ -95,6 +120,8 @@ export class VoiceChat {
   // quiet: don't tell the server (the connection is closing anyway).
   leave(quiet = false) {
     if (!this.stream) return;
+    const hadMic = this.stream.getAudioTracks().length > 0;
+    this.micTurn++;
     for (const id of [...this.peers.keys()]) this.hangUp(id);
     for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
@@ -106,6 +133,7 @@ export class VoiceChat {
     this.failures.clear();
     if (!quiet) this.announce();
     this.onChange();
+    if (hadMic && callSoundMode) this.onMicReleased();
   }
 
   close() {
@@ -113,12 +141,59 @@ export class VoiceChat {
     this.leave(true);
   }
 
-  setMuted(muted) {
-    if (!this.stream) return;
+  // Resolves once done. Unmuting may have to ask for the microphone again (see
+  // releaseOnMute); if that fails, the mic stays muted and the player is told why.
+  async setMuted(muted) {
+    const stream = this.stream;
+    if (!stream) return;
+    const turn = ++this.micTurn;
+    if (!muted && this.releaseOnMute && !stream.getAudioTracks().length) {
+      let track;
+      try {
+        [track] = (await navigator.mediaDevices.getUserMedia(MIC)).getAudioTracks();
+      } catch (e) {
+        if (turn === this.micTurn && this.stream === stream) {
+          this.onNotice(e.name === 'NotAllowedError' ? 'Microphone access is blocked. Allow it for this site (see the address bar), then try again.' : `Couldn’t turn your mic back on (${e.message}).`);
+        }
+        return;
+      }
+      // Muted again or left voice meanwhile.
+      if (turn !== this.micTurn || this.stream !== stream) return track?.stop();
+      this.useMic(track);
+    }
     this.muted = muted;
-    for (const t of this.stream.getAudioTracks()) t.enabled = !muted;
+    if (muted && this.releaseOnMute) this.dropMic();
+    else for (const t of stream.getAudioTracks()) t.enabled = !muted;
     this.announce();
     this.onChange();
+  }
+
+  // Sends a fresh microphone track to everyone (after unmuting).
+  useMic(track) {
+    this.stream.addTrack(track);
+    this.watchMic(track);
+    if (callSoundMode) this.onMicTaken();
+    this.selfMeter = this.meter(new MediaStream([track]));
+    for (const peer of this.peers.values()) {
+      audioSender(peer.pc)
+        ?.replaceTrack(track)
+        .catch((e) => console.warn('[voice] couldn’t send the microphone', e));
+    }
+  }
+
+  // Lets go of the microphone (muting with releaseOnMute); the calls stay up, so we
+  // still hear everyone.
+  dropMic() {
+    const tracks = this.stream.getAudioTracks();
+    if (!tracks.length) return;
+    for (const peer of this.peers.values()) audioSender(peer.pc)?.replaceTrack(null).catch(() => {});
+    for (const t of tracks) {
+      this.stream.removeTrack(t);
+      t.stop();
+    }
+    this.selfMeter?.source.disconnect();
+    this.selfMeter = null;
+    if (callSoundMode) this.onMicReleased();
   }
 
   announce() {
@@ -157,7 +232,7 @@ export class VoiceChat {
   }
 
   async call(id) {
-    const peer = this.dial(id, Math.random().toString(36).slice(2, 10));
+    const peer = this.dial(id, Math.random().toString(36).slice(2, 10), true);
     try {
       await peer.pc.setLocalDescription(await peer.pc.createOffer());
       await gathered(peer.pc);
@@ -178,6 +253,15 @@ export class VoiceChat {
         this.hangUp(from);
         peer = this.dial(from, data.sid);
         await peer.pc.setRemoteDescription(sdp);
+        // Muted (no microphone): still answer as one who sends, so unmuting later can
+        // just start sending.
+        if (!this.stream.getAudioTracks().length) {
+          for (const t of peer.pc.getTransceivers()) {
+            if (t.receiver.track?.kind !== 'audio' || t.sender.track || t.stopped) continue;
+            t.direction = 'sendrecv';
+            t.sender.setStreams?.(this.stream);
+          }
+        }
         await peer.pc.setLocalDescription(await peer.pc.createAnswer());
         await gathered(peer.pc);
         if (this.peers.get(from) === peer) this.send('rtc', { to: from, data: { sid: peer.sid, sdp: peer.pc.localDescription.toJSON() } });
@@ -191,13 +275,17 @@ export class VoiceChat {
   }
 
   // A connection to one other member: sends our microphone and plays theirs.
-  dial(id, sid) {
+  // offering: we're the one calling.
+  dial(id, sid, offering = false) {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     const peer = { id, sid, pc, audio: new Audio(), meter: null };
     peer.audio.autoplay = true;
     // Some mobile browsers only play elements that are in the page.
     document.body.appendChild(peer.audio);
-    for (const track of this.stream.getTracks()) pc.addTrack(track, this.stream);
+    const tracks = this.stream.getAudioTracks();
+    for (const track of tracks) pc.addTrack(track, this.stream);
+    // Muted with the microphone let go of: a place for it, for when we unmute.
+    if (!tracks.length && offering) pc.addTransceiver('audio', { direction: 'sendrecv', streams: [this.stream] });
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       if (peer.audio.srcObject === stream) return;

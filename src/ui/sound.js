@@ -167,19 +167,25 @@ class Sound {
     this.ctx = null;
     this.muted = localStorage.getItem(KEY) === '1';
     this.lastAt = new Map();
+    // No new sound until then (see refresh).
+    this.holdUntil = 0;
+    // The phone is in its call sound (see setInCall), and the effects started in it.
+    this.inCall = false;
+    this.callSound = false;
     const unlock = () => {
       if (this.start()?.state !== 'running') return;
       for (const ev of ['pointerdown', 'keydown']) document.removeEventListener(ev, unlock, true);
     };
-    const waitForTap = () => {
+    const waitForTap = (this.waitForTap = () => {
       for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, unlock, true);
-    };
+    });
     waitForTap();
     // Phones stop the sound while the page is in the background (iOS calls it
     // "interrupted"). Back in view, start it again, or at the next tap if it won't yet.
     document.addEventListener('visibilitychange', () => {
       const ctx = this.ctx;
       if (document.hidden || !ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+      if (this.inCall) this.callSound = true;
       Promise.resolve(ctx.resume())
         .catch(() => {})
         .then(() => ctx.state !== 'running' && waitForTap());
@@ -187,10 +193,12 @@ class Sound {
   }
 
   start() {
+    if (!this.ctx && Date.now() < this.holdUntil) return null;
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       const ctx = (this.ctx = new AC());
+      this.callSound = this.inCall;
       this.out = ctx.createGain();
       this.out.gain.value = 0.6;
       this.out.connect(ctx.destination);
@@ -198,8 +206,35 @@ class Sound {
       const data = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume()?.catch(() => {});
+    if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+      if (this.inCall) this.callSound = true;
+      this.ctx.resume()?.catch(() => {});
+    }
     return this.ctx;
+  }
+
+  // Android: whether voice chat holds the microphone, which puts the phone in its call
+  // sound. Effects that started (or restarted) meanwhile stay in it until they're
+  // restarted (after ms) once it's let go of; effects that were already playing don't.
+  setInCall(on, ms = 0) {
+    this.inCall = on;
+    if (!on && this.callSound) this.refresh(ms);
+  }
+
+  // Android phones play sound that started during a call (voice chat) in call sound,
+  // tinny, until it stops for a while. Called once the microphone is let go of: stops the
+  // effects and starts them afresh after ms, once the phone has closed the old sound.
+  refresh(ms) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.ctx = null;
+    this.callSound = false;
+    ctx.close().catch(() => {});
+    this.holdUntil = Date.now() + ms;
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      if (!this.ctx && this.start()?.state !== 'running') this.waitForTap();
+    }, ms + 50);
   }
 
   setMuted(muted) {
