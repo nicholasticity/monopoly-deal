@@ -31,6 +31,8 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
+  /* No rubber-band bounce of the whole page on an iPhone. */
+  overscroll-behavior: none;
   background: radial-gradient(ellipse at 50% 30%, #33473d 0%, #141c18 60%, #070a09 100%);
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -2419,6 +2421,8 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 
 /* The canvas: the drawing, your stroke in progress over it, and over both the word pick or the answer. */
 .dd-paper { position: absolute; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45); touch-action: none; pointer-events: auto; }
+/* A long press while drawing must not start a text selection or the iPhone's magnifier. */
+.dd-paper, .dd-paper canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .dd-paper canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dd-paper.pen { cursor: crosshair; }
 .dd-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(20, 14, 18, 0.55); }
