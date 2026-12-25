@@ -360,6 +360,9 @@ kbd {
   text-align: center;
 }
 #status:empty { visibility: hidden; }
+/* Pool has no running commentary: the pills, the strips, the ✋ on the cue ball, the
+   toasts (fouls, your shot) and the game-over dialog say it all. */
+#hud.pool #status { display: none; }
 #status b { color: var(--gold); }
 /* The status is asking you to do something (your turn, a payment…). */
 #status.mine {
@@ -1814,8 +1817,22 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
    near the end (--left: 1 to 0). */
 .board.pool.pills .seat-panel.timed .avatar::after {
   animation: none;
-  background: conic-gradient(var(--ring, var(--gold)) calc(var(--left) * 360deg), rgba(255, 255, 255, 0.14) 0);
+  inset: -4px;
+  background: conic-gradient(var(--ring, var(--gold)) calc(var(--left) * 360deg), rgba(255, 255, 255, 0.16) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
+/* And the seconds left, in the shooter's pill. */
+.shot-clock {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 215, 94, 0.18);
+  color: var(--gold);
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.shot-clock.low { background: rgba(200, 16, 46, 0.85); color: #fff; }
 .board.pool.pills .seat-panel.timed.low .avatar::after { --ring: #ff6b6b; }
 .pc-ball {
   display: grid;

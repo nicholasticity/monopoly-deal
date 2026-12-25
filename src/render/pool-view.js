@@ -809,7 +809,7 @@ export class PoolView extends TableView {
         el.classList.toggle('low', on && !!clock && left < 0.25);
         el.style.setProperty('--left', left.toFixed(3));
         markPresence(el, p);
-        const html = pillHead(p, { mine });
+        const html = pillHead(p, { mine, chips: on && clock?.playerId === p.id ? shotClock(clock) : '' });
         if (html !== panel.html) {
           panel.html = html;
           panel.head.innerHTML = html;
@@ -1109,7 +1109,7 @@ export class PoolView extends TableView {
       el.classList.toggle('low', on && !!clock && left < 0.25);
       el.style.setProperty('--left', left.toFixed(3));
       markPresence(el, p);
-      const html = pillHead(p, { mine: p.id === this.seat, extra: out ? '<span class="out-mark">Out</span>' : '' });
+      const html = pillHead(p, { mine: p.id === this.seat, extra: out ? '<span class="out-mark">Out</span>' : '', chips: on && clock?.playerId === i ? shotClock(clock) : '' });
       if (html !== panel.html) {
         panel.html = html;
         panel.head.innerHTML = html;
@@ -1273,4 +1273,11 @@ function ball(id, out, cls = '') {
 // A ball of an own set for the cards: plain, in the set's colour, with its number.
 function setBall(id, color, out) {
   return `<i class="pc-ball${out ? ' out' : ''}" style="--b: ${color}">${id}</i>`;
+}
+
+// The shot clock in the shooter's pill (online): the seconds left, red near the end.
+function shotClock(clock) {
+  const ms = Math.max(0, clock.at - Date.now());
+  const secs = Math.ceil(ms / 1000);
+  return `<span class="shot-clock${ms < clock.total * 0.25 ? ' low' : ''}">${secs}s</span>`;
 }

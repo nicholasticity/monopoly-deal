@@ -1224,7 +1224,7 @@ const POOL_RULES = `
       <p><b>Spin:</b> tap the little cue ball above the wheel and put the red spot where the cue should strike. High makes the cue ball follow through after a hit, low draws it back, and left or right kicks it that way off a cushion. Each shot starts from a centre hit. Playing the computer, pick how good it is (Easy, Normal or Hard) before you rack up: Normal and Hard play safe when they have no good pot.</p>
       <p><b>The table:</b> a 7-foot bar table. The cushions stop short of each pocket, so a ball that clips a pocket's corner can rattle out.</p>
       <p><b>Shot clock (online):</b> each shot has a minute. Run out and it's a foul: the other side gets ball in hand (on the break, they break instead). Run out twice in a row and your shots keep passing the same way until you tap I'm back.</p>
-      <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds.</p>
+      <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds, and their pill shows the seconds left.</p>
       <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>
       <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. Everyone is for themselves, and the fifteen balls are shared out in <b>sets, one colour each</b> (red, yellow, green, purple, orange): five each with three players, four each with four (one ball added), three each with five. There's no 8. Your pill and the strip under it show your colour.</p>
       <ul>
