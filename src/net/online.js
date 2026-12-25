@@ -12,6 +12,8 @@ import { PokerMirror } from './poker-mirror.js';
 import { BluffMirror } from './bluff-mirror.js';
 import { LiteratureMirror } from './literature-mirror.js';
 import { DoodleMirror } from './doodle-mirror.js';
+import { DiceMirror } from './dice-mirror.js';
+import * as DiceUI from '../ui/dice.js';
 import * as DoodleUI from '../ui/doodle.js';
 import * as BluffUI from '../ui/bluff.js';
 import * as LiteratureUI from '../ui/literature.js';
@@ -105,6 +107,7 @@ export class OnlineSession {
       poolRules: (poolRules) => this.send('poolRules', { poolRules }),
       rounds: (rounds) => this.send('rounds', { rounds }),
       laps: (laps) => this.send('laps', { laps }),
+      ones: (ones) => this.send('ones', { ones }),
       stack: (stack) => this.send('stack', { stack }),
       blinds: (blinds) => this.send('blinds', { blinds }),
       game: (game) => this.send('game', { game }),
@@ -221,7 +224,7 @@ export class OnlineSession {
         this.hud.toast(msg.text, msg.kind);
         break;
       case 'turn':
-        if (msg.playerId === this.seat) this.hud.yourTurn(msg.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast, doodle: DoodleUI.turnToast }[this.kind] ?? turnToast)(msg.what) : undefined);
+        if (msg.playerId === this.seat) this.hud.yourTurn(msg.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast, doodle: DoodleUI.turnToast, liarsdice: DiceUI.turnToast }[this.kind] ?? turnToast)(msg.what) : undefined);
         break;
       case 'round':
         this.onRound(msg);
@@ -333,7 +336,7 @@ export class OnlineSession {
       this.gameNo = msg.gameNo;
       this.seat = msg.you;
       this.setKind(msg.kind);
-      const Mirror = TRICK_GAMES.has(this.kind) ? TrickMirror : ({ bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, leastcount: LeastCountMirror, poker: PokerMirror, bluff: BluffMirror, literature: LiteratureMirror, doodle: DoodleMirror }[this.kind] ?? MirrorGame);
+      const Mirror = TRICK_GAMES.has(this.kind) ? TrickMirror : ({ bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, leastcount: LeastCountMirror, poker: PokerMirror, bluff: BluffMirror, literature: LiteratureMirror, doodle: DoodleMirror, liarsdice: DiceMirror }[this.kind] ?? MirrorGame);
       this.mirror = new Mirror(msg.seats, msg.you, this.kind);
       this.needsAttach = true;
       this.waiting = null;
@@ -393,7 +396,7 @@ export class OnlineSession {
     if (this.req?.id === msg.reqId) return;
     this.dropRequest();
     const g = this.mirror;
-    const Human = TRICK_GAMES.has(g.kind) ? TrickHuman : ({ bingo: BingoUI.BingoHuman, wordle: WordleUI.WordleHuman, pool: PoolUI.PoolHuman, sudoku: SudokuUI.SudokuHuman, leastcount: LeastCountUI.LeastCountHuman, poker: PokerUI.PokerHuman, bluff: BluffUI.BluffHuman, literature: LiteratureUI.LiteratureHuman, doodle: DoodleUI.DoodleHuman }[g.kind] ?? HumanController);
+    const Human = TRICK_GAMES.has(g.kind) ? TrickHuman : ({ bingo: BingoUI.BingoHuman, wordle: WordleUI.WordleHuman, pool: PoolUI.PoolHuman, sudoku: SudokuUI.SudokuHuman, leastcount: LeastCountUI.LeastCountHuman, poker: PokerUI.PokerHuman, bluff: BluffUI.BluffHuman, literature: LiteratureUI.LiteratureHuman, doodle: DoodleUI.DoodleHuman, liarsdice: DiceUI.DiceHuman }[g.kind] ?? HumanController);
     const human = new Human(this.hud, this.view);
     const req = { id: msg.reqId, kind: msg.kind };
     this.req = req;
@@ -450,6 +453,9 @@ export class OnlineSession {
       case 'doubt':
         value = await human.callBluff(g, me);
         break;
+      case 'dicebid':
+        value = await human.chooseDiceBid(g, me);
+        break;
       case 'lit':
         value = await human.chooseLiterature(g, me);
         break;
@@ -501,10 +507,10 @@ export class OnlineSession {
     const winner = state?.players[msg.winnerId];
     if (!winner) return;
     this.gameoverOpen = true;
-    if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle'].includes(this.mirror.kind)) {
+    if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle', 'liarsdice'].includes(this.mirror.kind)) {
       state.winners = msg.winnerIds.map((id) => state.players[id]);
       state.phase = 'over';
-      const result = ({ bingo: BingoUI.gameResult, wordle: WordleUI.gameResult, pool: PoolUI.gameResult, sudoku: SudokuUI.gameResult, leastcount: LeastCountUI.gameResult, poker: PokerUI.gameResult, bluff: BluffUI.gameResult, literature: LiteratureUI.gameResult, doodle: DoodleUI.gameResult }[this.mirror.kind] ?? gameResult)(state, this.seat);
+      const result = ({ bingo: BingoUI.gameResult, wordle: WordleUI.gameResult, pool: PoolUI.gameResult, sudoku: SudokuUI.gameResult, leastcount: LeastCountUI.gameResult, poker: PokerUI.gameResult, bluff: BluffUI.gameResult, literature: LiteratureUI.gameResult, doodle: DoodleUI.gameResult, liarsdice: DiceUI.gameResult }[this.mirror.kind] ?? gameResult)(state, this.seat);
       await this.hud.showResult({ ...result, buttonLabel: 'Back to lobby' });
     } else {
       await this.hud.showGameOver(winner, winner.id === this.seat, msg.stats, 'Back to lobby');
@@ -675,6 +681,12 @@ export class OnlineSession {
       const { text, mine } = BluffUI.bluffStatus(state, this.seat);
       this.hud.setStatus((mine || state.phase === 'over' ? '' : watching) + text + (state.phase === 'over' ? '' : clock), mine);
       this.hud.setGameInfo(BluffUI.gameInfo(state));
+      return;
+    }
+    if (this.mirror.kind === 'liarsdice') {
+      const { text, mine } = DiceUI.diceStatus(state, this.seat);
+      this.hud.setStatus((mine || state.phase === 'over' ? '' : watching) + text + (state.phase === 'over' ? '' : clock), mine);
+      this.hud.setGameInfo(DiceUI.gameInfo(state));
       return;
     }
     if (this.mirror.kind === 'literature') {

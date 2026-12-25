@@ -146,6 +146,16 @@ const EFFECTS = {
       pulse(d, sr, 0.55, 0.0005, 0.12);
     }, 0.35 + 0.35 * k);
   },
+  // Liar's dice: dice rattling in their cups, then tipping out.
+  roll: (s, t) => {
+    for (let i = 0; i < 9; i++) {
+      const u = t + i * 0.045 + Math.random() * 0.02;
+      s.pcm(u, 0.03, (d, sr) => {
+        pulse(d, sr, 0, 0.0006, 1);
+        grit(d, sr, 0, 0.0015, 0.2);
+      }, 0.18 + Math.random() * 0.14);
+    }
+  },
   // The discard pile riffled into a new deck.
   shuffle: (s, t) => {
     for (let i = 0; i < 12; i++) s.noise(t + i * 0.032 + Math.random() * 0.01, { dur: 0.03, gain: 0.16, freq: 2800, q: 1.5 });
@@ -327,6 +337,11 @@ export function cueMoves(moves, completed) {
 // Sounds for game events, read from their log lines (the same solo and online).
 export function cueLog(text, kind) {
   if (/shuffled into a new deck| the den\.$/.test(text)) sound.play('shuffle');
+  // Liar's dice: the dice rolled, a bid, a call and a die lost.
+  else if (/: everyone rolls\./.test(text)) sound.play('roll');
+  else if (/ calls? liar on /.test(text)) sound.play('no');
+  else if (/ loses? a die\.$/.test(text)) sound.play('steal');
+  else if (/ bids? \d+ \w+\.$/.test(text)) sound.play('place');
   // Bingo: a finished line, and each number called.
   else if (kind === 'line') sound.play('set');
   else if (kind !== 'action') return;

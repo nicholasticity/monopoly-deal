@@ -32,8 +32,11 @@ import { PokerAI } from '../src/poker/ai.js';
 import { showPoints, throwKind } from '../src/leastcount/rules.js';
 import { DoodleMirror } from '../src/net/doodle-mirror.js';
 import { WORDS as DOODLE_WORDS } from '../src/doodle/words.js';
+import { DiceMirror } from '../src/net/dice-mirror.js';
+import { decideMove } from '../src/dice/ai.js';
+import { isRaise, START_DICE } from '../src/dice/rules.js';
 
-const MIRRORS = { leastcount: LeastCountMirror, deal: MirrorGame, callbridge: TrickMirror, judgement: TrickMirror, bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, poker: PokerMirror, doodle: DoodleMirror };
+const MIRRORS = { leastcount: LeastCountMirror, deal: MirrorGame, callbridge: TrickMirror, judgement: TrickMirror, bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, poker: PokerMirror, doodle: DoodleMirror, liarsdice: DiceMirror };
 
 const server = http.createServer();
 // Scripted clients answer instantly, far faster than the per-socket message limit allows.
@@ -178,6 +181,17 @@ class Client {
       case 'shot': return this.pai.chooseShot(g, me, args);
       case 'cell': return this.sai.chooseMove(g, me);
       case 'act': return this.pkai.chooseAction(g, me);
+      // Liar's dice: the bot's move on what this seat can see, and now and then one that
+      // won't do (the server has the bot answer instead).
+      case 'dicebid': {
+        const { state } = g;
+        if (me.dice.length !== me.count) fail(`${this.name} bids without seeing their own dice`);
+        if (Math.random() < 0.03) return { bid: { qty: 0, face: 9 } };
+        const move = decideMove({ mine: me.dice, total: state.total, prev: state.bid, wild: state.wild });
+        if (move.bid && !isRaise(move.bid, state.bid, { wild: state.wild, total: state.total })) fail('a client made a bid that does not top the last');
+        this.diceMoves = (this.diceMoves ?? 0) + 1;
+        return move;
+      }
       case 'throw': {
         const move = this.lai.chooseThrow(g, me);
         return move.then((m) => {
@@ -213,6 +227,16 @@ class Client {
         } else if (!c.hidden || c.key) fail(`${this.name} can see ${p.name}'s hand`);
       }
       if (!open && p.total != null) fail(`${this.name} was told ${p.name}'s total`);
+    }
+  }
+
+  // Liar's dice: your own dice only, until a call lifts every cup.
+  checkHiddenDice() {
+    const { state, you } = this.mirror;
+    for (const p of state.players) {
+      const seen = p.dice.length > 0;
+      if (p.id !== you && seen && state.phase !== 'reveal') fail(`${this.name} can see ${p.name}'s dice`);
+      if (state.phase === 'reveal' && !p.out && p.dice.length !== p.count) fail(`${this.name} wasn't shown ${p.name}'s dice`);
     }
   }
 
@@ -283,6 +307,7 @@ class Client {
     if (this.kind === 'sudoku') return this.checkHiddenSudoku();
     if (this.kind === 'leastcount') return this.checkHiddenLeastCount();
     if (this.kind === 'doodle') return this.checkHiddenDoodle();
+    if (this.kind === 'liarsdice') return this.checkHiddenDice();
     // Nothing is hidden at the pool table: just all sixteen balls.
     if (this.kind === 'pool' && this.mirror.state.mode === 'sets') return this.mirror.state.balls.length >= 16 || fail(`${this.name} sees ${this.mirror.state.balls.length} balls`);
     if (this.kind === 'pool') return this.mirror.state.balls.length === 16 || fail(`${this.name} sees ${this.mirror.state.balls.length} balls`);
@@ -499,6 +524,16 @@ async function playRound(clients, addBots = 0) {
     }
     if (clients.some((c) => !c.doodleMsgs)) fail('the pen was never passed on');
     how = `scores ${players.map((p) => p.score).join('/')} over ${turns} turns, ${history.filter((h) => h.got.length).length} guessed`;
+  }
+  if (game.kind === 'liarsdice') {
+    const ids = results[0].winnerIds;
+    const { players, round, ones } = clients[0].mirror.state;
+    if (clients.some((c) => !c.turns.includes('bid') || !c.diceMoves)) fail('a player never bid');
+    // One die lost a round, and only the winner has dice left.
+    const left = players.reduce((s, p) => s + p.count, 0);
+    if (players.length * START_DICE - left !== round) fail(`${round} rounds but ${players.length * START_DICE - left} dice lost`);
+    if (ids.length !== 1 || players.some((p) => (p.count > 0) !== (p.id === ids[0]))) fail('wrong Liar’s dice winner');
+    how = `ones ${ones}, ${round} rounds, ${players[ids[0]].count} dice left`;
   }
   if (game.kind === 'wordle') {
     const ids = results[0].winnerIds;
@@ -814,6 +849,21 @@ alice.send('stack', { stack: 200 });
 alice.send('blinds', { blinds: '25/50' });
 await shortTable;
 if ((await playRound(clients)).kind !== 'poker') fail('the game did not switch to Poker');
+
+// Liar's dice: everyone at the table, up to six. Only the host sets whether ones are wild.
+const toDice = alice.next('room', (m) => m.room.game === 'liarsdice');
+alice.send('game', { game: 'liarsdice' });
+const diceRoom = (await toDice).room;
+if (diceRoom.ones !== 'wild' || diceRoom.max !== 6) fail(`Liar's dice should start with wild ones and six seats (got ${diceRoom.ones}, ${diceRoom.max})`);
+bob2.send('ones', { ones: 'plain' });
+alice.send('ones', { ones: 'sticky' });
+await new Promise((r) => setTimeout(r, 200));
+if (alice.room.ones !== 'wild') fail('ones changed when they should not have');
+if ((await playRound(clients)).kind !== 'liarsdice') fail('the game did not switch to Liar’s dice');
+const plainOnes = alice.next('room', (m) => m.room.ones === 'plain');
+alice.send('ones', { ones: 'plain' });
+await plainOnes;
+await playRound(clients);
 
 // Pool: everyone plays 8-ball as two teams, one a player bigger when it's odd. Three
 // humans and two bots make 3 vs 2; then without the bots, 2 vs 1.

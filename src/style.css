@@ -2476,6 +2476,153 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 #hud.doodle #topbar, #hud.doodle #status { transition: opacity 0.2s; }
 body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { opacity: 0; pointer-events: none; }
 
+/* ---------- Liar's dice ---------- */
+.logo.liarsdice { background: #7a2832; letter-spacing: 0.06em; }
+#hud.liarsdice #piles, #hud.liarsdice #turn-controls, #hud.liarsdice #hint { display: none !important; }
+.board.liarsdice { background: radial-gradient(ellipse at 50% 42%, #4a2a2a 0%, #2a1818 55%, #110a0a 100%); }
+
+/* A die: ivory, with its pips on a 3 × 3 grid; the one is a bigger red pip. --d is its
+   size. A die still under its cup is a dark rounded block in its player's colour. */
+.die {
+  --d: 20px;
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  width: var(--d);
+  height: var(--d);
+  padding: calc(var(--d) * 0.12);
+  border-radius: calc(var(--d) * 0.22);
+  background: linear-gradient(150deg, #fffdf6 0%, #efe6cf 70%, #dcd0b2 100%);
+  box-shadow: inset 0 calc(var(--d) * -0.06) 0 rgba(0, 0, 0, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 calc(var(--d) * 0.06) calc(var(--d) * 0.14) rgba(0, 0, 0, 0.45);
+  font-style: normal;
+  vertical-align: middle;
+  transition: opacity 0.3s, box-shadow 0.3s, transform 0.3s var(--spring);
+}
+.die .pip { width: 74%; height: 74%; place-self: center; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4440, #1c1917 70%); }
+.die.f1 .pip { width: 100%; height: 100%; background: radial-gradient(circle at 35% 30%, #ff6a6a, #b3121e 70%); }
+.die .p1 { grid-area: 1 / 1; } .die .p2 { grid-area: 1 / 2; } .die .p3 { grid-area: 1 / 3; }
+.die .p4 { grid-area: 2 / 1; } .die .p5 { grid-area: 2 / 2; } .die .p6 { grid-area: 2 / 3; }
+.die .p7 { grid-area: 3 / 1; } .die .p8 { grid-area: 3 / 2; } .die .p9 { grid-area: 3 / 3; }
+.die.cup {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c, #8a6a4a) 55%, #2b1a14), color-mix(in srgb, var(--c, #8a6a4a) 25%, #120b08));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 calc(var(--d) * 0.08) 0 rgba(255, 255, 255, 0.08), 0 calc(var(--d) * 0.06) calc(var(--d) * 0.14) rgba(0, 0, 0, 0.45);
+}
+.die.mini { --d: 1.05em; padding: 0.11em; border-radius: 0.22em; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+/* When the cups come up: the dice that count glow, the rest fade, and the die that goes is struck. */
+.die.hit { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(255, 215, 94, 0.65); transform: translateY(-2px); }
+.die.miss { opacity: 0.38; }
+.die.lost::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  background: linear-gradient(45deg, transparent 47%, rgba(255, 77, 94, 0.85) 47%, rgba(255, 77, 94, 0.85) 53%, transparent 53%), linear-gradient(-45deg, transparent 47%, rgba(255, 77, 94, 0.85) 47%, rgba(255, 77, 94, 0.85) 53%, transparent 53%);
+  box-shadow: 0 0 0 2px #ff4d5e;
+  animation: die-lost 0.5s var(--spring);
+}
+@keyframes die-lost { from { transform: scale(0.4); opacity: 0; } }
+.rolling .die, .db-rolling .die { animation: die-tumble 0.32s ease-in-out infinite alternate; }
+.rolling .die:nth-child(2n), .db-rolling .die:nth-child(2n) { animation-delay: -0.16s; animation-duration: 0.28s; }
+.rolling .die:nth-child(3n) { animation-duration: 0.36s; }
+@keyframes die-tumble {
+  0% { transform: translateY(0) rotate(-14deg); }
+  50% { transform: translateY(-5px) rotate(10deg); }
+  100% { transform: translateY(1px) rotate(-4deg); }
+}
+
+/* Pills: the dice left, and the player's bid this round (gold on the bid to beat). */
+.board.liarsdice .chip { gap: 5px; }
+.board.liarsdice .chip .die.mini { --d: 1.25em; padding: 0.14em; }
+.board.liarsdice .chip .die.mini .pip { width: 86%; height: 86%; }
+.board.liarsdice .chip .die.cup { --c: #b98b5e; }
+.chip.dbid-chip { padding: 0 7px; }
+.chip.dbid-chip.top { background: rgba(255, 215, 94, 0.2); color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 215, 94, 0.45); }
+.chip.out { color: var(--muted); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.62rem; }
+.board.liarsdice .seat-panel.out { opacity: 0.5; }
+.dbid { display: inline-flex; align-items: center; gap: 0.12em; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dbid small { font-size: 0.7em; font-weight: 700; opacity: 0.75; margin-right: 0.08em; }
+
+/* Everyone's dice, under their pills. */
+.dice-row { position: absolute; display: flex; align-items: center; justify-content: center; gap: 4px; pointer-events: none; }
+.dice-row .die { --d: var(--pip); }
+.dice-row.hidden { display: none; }
+
+/* The bid in the middle: who bid, the bid itself big, then the dice on the table and
+   the round's earlier bids. After a call: how many there were, green or red. */
+.dice-board { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; pointer-events: none; }
+.dice-board.hidden { display: none; }
+.db-label { font-size: 0.92rem; font-weight: 600; color: rgba(255, 255, 255, 0.82); }
+.db-label b { color: var(--gold); }
+.db-big { display: flex; align-items: center; justify-content: center; min-height: 1.1em; font-size: clamp(2.6rem, 9vh, 4.2rem); line-height: 1; color: #fff7e6; text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45); }
+.db-big .dbid { gap: 0.14em; }
+.db-big .dbid .die.mini { --d: 0.9em; padding: 0.1em; border-radius: 0.2em; box-shadow: inset 0 -0.06em 0 rgba(0, 0, 0, 0.12), 0 0.06em 0.16em rgba(0, 0, 0, 0.5); }
+.db-big.pop { animation: ball-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.db-empty { color: rgba(255, 255, 255, 0.22); font-weight: 900; }
+.db-trophy { font-size: 0.8em; }
+.db-rolling { display: inline-flex; gap: 0.3em; }
+.db-rolling .die { --d: 0.8em; padding: 0.1em; border-radius: 0.2em; }
+.dice-board.honest .db-big { color: #9ee6a8; }
+.dice-board.short .db-big { color: #ff9a9a; }
+.db-sub { font-size: 0.8rem; font-weight: 700; color: rgba(255, 255, 255, 0.62); }
+.db-sub b { color: rgba(255, 255, 255, 0.9); }
+.db-history { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; max-width: 100%; }
+.db-history:empty { display: none; }
+.db-past { display: inline-flex; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 2px 0 0 var(--c); font-size: 0.82rem; color: rgba(255, 255, 255, 0.8); }
+.db-past .die.mini { --d: 1.45em; padding: 0.15em; }
+.db-past .die.mini .pip, .dbid-chip .die.mini .pip { width: 88%; height: 88%; }
+.dice-board.compact { gap: 3px; }
+.dice-board.compact .db-big { font-size: clamp(2rem, 7vh, 2.8rem); }
+.dice-board.compact .db-label { font-size: 0.84rem; }
+
+/* Your dice, and the bidding controls under them. */
+.dice-tray {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+}
+.board:not(.small) .dice-tray { gap: 12px; padding: 12px; }
+.dice-tray.hidden { display: none; }
+.board.liarsdice.my-turn .dice-tray { box-shadow: 0 0 0 2px rgba(255, 215, 94, 0.55), 0 0 26px rgba(255, 215, 94, 0.25); }
+.dice-mine { display: flex; align-items: center; justify-content: center; gap: 10px; height: var(--die); flex: none; }
+.dice-mine .die { --d: var(--die); }
+.dm-note { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+.dice-controls { display: flex; flex-direction: column; gap: 8px; transition: opacity 0.2s; }
+.board:not(.small) .dice-controls { gap: 12px; }
+.dice-controls.hidden { display: none; }
+.dice-controls.idle { opacity: 0.4; pointer-events: none; }
+.dc-faces, .dc-row { display: flex; gap: 6px; height: var(--ctrl); }
+.dc-face { flex: 1; min-width: 0; display: grid; place-items: center; padding: 0; border-radius: 12px; background: var(--fill); border: 1px solid var(--stroke); }
+.dc-face .die { --d: calc(var(--ctrl) - 16px); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.4); }
+.dc-face.on { background: var(--gold-soft); border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255, 215, 94, 0.35); }
+.dc-face:disabled .die { opacity: 0.5; }
+.dc-stepper { flex: none; display: flex; align-items: center; border-radius: 12px; background: var(--well); border: 1px solid var(--stroke); }
+.dc-step { width: calc(var(--ctrl) - 2px); height: 100%; padding: 0; border: none; border-radius: 11px; background: none; font-size: 1.4rem; font-weight: 700; line-height: 1; }
+.dc-qty { min-width: 1.8em; text-align: center; font-size: 1.3rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.dc-liar, .dc-bid { flex: 1; min-width: 0; padding: 0 10px; border-radius: 12px; font-weight: 900; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-liar { flex: 0.8; background: #8a2340; border-color: rgba(255, 255, 255, 0.14); color: #fff; }
+.dc-liar:hover { background: #9e2a4b; }
+.dc-bid { flex: 1.4; }
+.board.short .dc-face, .board.short .dc-stepper, .board.short .dc-liar, .board.short .dc-bid { border-radius: 10px; }
+
+/* The game picker's tile: three dice tipped out of a cup. */
+.tile-dice { position: relative; display: block; width: 96px; height: 80px; }
+.tile-dice .tile-cup { position: absolute; left: 4px; top: 6px; width: 42px; height: 48px; border-radius: 6px 6px 14px 14px; background: linear-gradient(90deg, #5a2a22, #8a4632 45%, #4a221b); box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.45); transform: rotate(-24deg); }
+.tile-dice .die { --d: 26px; position: absolute; }
+.tile-dice .die:nth-of-type(1) { left: 40px; top: 46px; transform: rotate(-12deg); }
+.tile-dice .die:nth-of-type(2) { left: 66px; top: 34px; transform: rotate(16deg); }
+.tile-dice .die:nth-of-type(3) { left: 56px; top: 8px; transform: rotate(-4deg); }
+.tile-fan .tile-dice { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+@media (max-width: 640px) {
+  .tile-fan .tile-dice { transform: translate(-50%, -50%) scale(0.82); }
+}
+
 /* ---------- Player pills ----------
    Every game but Monopoly Deal and Pool puts a pill per player across the top, and
    yours above your cards (src/render/pill.js). All of them are one height (--head)

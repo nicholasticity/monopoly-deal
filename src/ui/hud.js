@@ -14,6 +14,8 @@ import { WORD_COUNTS } from '../wordle/rules.js';
 import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { BOT_LEVELS, DEFAULT_BOT_LEVEL } from '../pool/ai.js';
 import { teamSizes } from '../pool/rules.js';
+import { ONES, DEFAULT_ONES, START_DICE } from '../dice/rules.js';
+import { dieHTML } from '../render/dice-view.js';
 import { sound } from './sound.js';
 import { icon } from './icons.js';
 import { morph } from './motion.js';
@@ -58,6 +60,7 @@ const BRANDS = {
   poker: '<span class="logo poker">POKER</span>',
   bluff: '<span class="logo bluff">BLUFF</span>',
   literature: '<span class="logo literature">LITERATURE</span>',
+  liarsdice: '<span class="logo liarsdice">LIAR’S DICE</span>',
   pool: '<span class="logo pool">POOL</span>',
   bingo: '<span class="logo bingo">BINGO</span>',
   wordle: '<span class="logo wordle">WORDLE</span>',
@@ -109,6 +112,13 @@ function miniSudoku() {
   const box = el('span', 'tile-sudoku');
   const cells = [['5', ''], ['3', 'm'], ['', 'e'], ['6', ''], ['', 'e'], ['9', 'm'], ['', 'e'], ['8', ''], ['1', 'm']];
   box.innerHTML = cells.map(([d, cls]) => `<i class="${cls}">${d || '·'}</i>`).join('');
+  return box;
+}
+
+// Three dice tumbling out of a cup for Liar's dice's tile on the home screen.
+function miniDice() {
+  const box = el('span', 'tile-dice');
+  box.innerHTML = `<span class="tile-cup"></span>${[5, 1, 5].map((f) => dieHTML(f)).join('')}`;
   return box;
 }
 
@@ -243,7 +253,7 @@ export class Hud {
     this.brandEl.innerHTML = brand(kind);
     this.title = document.title = `${GAMES[kind].name} · ${SITE}`;
     // Call Bridge and Judgement share their HUD pieces ("tricks").
-    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
+    for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle', 'liarsdice']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
     // The deck and discard counts come back with the next Monopoly Deal game.
     this.pilesEl.classList.add('idle');
     this.setGameInfo('');
@@ -807,11 +817,12 @@ export class Hud {
         const tile = el('button', `game-tile${kind === current ? ' last' : ''}`);
         const fan = tile.appendChild(el('span', 'tile-fan'));
         if (looks[kind]) for (const card of looks[kind]) fan.appendChild(thumb(card, { flipped: false }));
-        else fan.appendChild({ wordle: miniWordle, pool: miniPool, sudoku: miniSudoku, doodle: miniDoodle }[kind]?.() ?? miniBingo());
+        else fan.appendChild({ wordle: miniWordle, pool: miniPool, sudoku: miniSudoku, doodle: miniDoodle, liarsdice: miniDice }[kind]?.() ?? miniBingo());
         tile.appendChild(el('span', 'start-logo', brand(kind)));
         tile.appendChild(el('span', 'tile-text', esc(info.tagline)));
         // Wordle and Sudoku can be played alone too.
         const players = kind === 'literature' ? '6 or 8 players, two teams'
+          : kind === 'liarsdice' ? '2–6 players, best with 3'
           : kind === 'wordle' || kind === 'sudoku' ? '1–5 players, up to 8 online' : '2–5 players, up to 8 online';
         tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2–8 players in teams, or 3–5 with own sets' : players));
         tile.addEventListener('click', () => finish(kind));
@@ -903,13 +914,14 @@ export class Hud {
       const pool = this.game === 'pool';
       const literature = this.game === 'literature';
       const sudoku = this.game === 'sudoku';
+      const dice = this.game === 'liarsdice';
       // Pool's own sets: three to five players, each for themselves.
       const poolRules = defaults.poolRules === 'sets' ? 'sets' : '8ball';
       const setsOn = pool && poolRules === 'sets';
       // 8-ball: two to eight players, as two teams (one a player bigger when it's odd).
       const POOL_COUNTS = [1, 2, 3, 4, 5, 6, 7];
-      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : setsOn ? [2, 3, 4] : pool ? POOL_COUNTS : literature ? [5, 7] : [1, 2, 3, 4];
-      const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (POOL_COUNTS.includes(defaults.poolOpponents) ? defaults.poolOpponents : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
+      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : dice ? [1, 2, 3, 4, 5] : setsOn ? [2, 3, 4] : pool ? POOL_COUNTS : literature ? [5, 7] : [1, 2, 3, 4];
+      const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (POOL_COUNTS.includes(defaults.poolOpponents) ? defaults.poolOpponents : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : dice ? ([1, 2, 3, 4, 5].includes(defaults.diceOpponents) ? defaults.diceOpponents : 2) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
       const oppLabel = (n, sets = setsOn) => (sets || pool ? String(n + 1) : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
       const oppTitle = (n, sets = setsOn) => (sets ? '' : !n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool ? ` title="${teamSizes(n + 1).join(' vs ')}"` : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
@@ -930,18 +942,20 @@ export class Hud {
           <p class="muted small" id="opt-scoring-hint"></p>
           <div class="opt-row" id="opt-words-row"><span>Words</span><div class="seg" id="opt-words">${WORD_COUNTS.map((n) => `<button data-v="${n}" class="${n === defaults.words ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-rounds-row"><span>Rounds</span><div class="seg" id="opt-rounds">${ROUND_COUNTS.map((n) => `<button data-v="${n}" class="${n === (ROUND_COUNTS.includes(defaults.rounds) ? defaults.rounds : DEFAULT_ROUNDS) ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+          <div class="opt-row" id="opt-ones-row" title="How ones count"><span>Ones</span><div class="seg" id="opt-ones">${Object.entries(ONES).map(([k, o]) => `<button data-v="${k}" class="${k === (ONES[defaults.ones] ? defaults.ones : DEFAULT_ONES) ? 'on' : ''}" title="${o.hint}">${o.name}</button>`).join('')}</div></div>
+          <p class="muted small" id="opt-ones-hint"></p>
           <div class="opt-row" id="opt-laps-row" title="How many times everyone draws"><span>Rounds</span><div class="seg" id="opt-laps">${LAP_COUNTS.map((n) => `<button data-v="${n}" class="${n === lapCount(defaults.laps) ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-stack-row"><span>Stack</span><div class="seg" id="opt-stack">${STACKS.map((n) => `<button data-v="${n}" class="${n === (STACKS.includes(defaults.stack) ? defaults.stack : DEFAULT_STACK) ? 'on' : ''}">${n.toLocaleString('en-US')}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-blinds-row"><span>Blinds</span><div class="seg" id="opt-blinds">${BLINDS.map((b) => `<button data-v="${blindsKey(b)}" class="${blindsKey(b) === (BLINDS.some((x) => blindsKey(x) === defaults.blinds) ? defaults.blinds : blindsKey(DEFAULT_BLINDS)) ? 'on' : ''}">${blindsKey(b)}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-bots-row"><span>Computer</span><div class="seg" id="opt-bots">${Object.entries(BOT_LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === (BOT_LEVELS[defaults.poolLevel] ? defaults.poolLevel : DEFAULT_BOT_LEVEL) ? 'on' : ''}">${l.name}</button>`).join('')}</div></div>
           <div class="opt-row" id="opt-level-row"><span>Level</span><div class="seg" id="opt-level">${Object.entries(LEVELS).map(([k, l]) => `<button data-v="${k}" class="${k === level ? 'on' : ''}" title="${l.hint}">${l.name}</button>`).join('')}</div></div>
-          <button class="primary big" id="opt-start">${pool ? 'Rack them up' : this.game === 'poker' ? 'Shuffle up' : ['bingo', 'wordle', 'sudoku'].includes(this.game) ? 'Start the game' : this.game === 'doodle' ? 'Pens out' : 'Deal the cards'}</button>
+          <button class="primary big" id="opt-start">${pool ? 'Rack them up' : this.game === 'poker' ? 'Shuffle up' : ['bingo', 'wordle', 'sudoku'].includes(this.game) ? 'Start the game' : this.game === 'doodle' ? 'Pens out' : dice ? 'Roll the dice' : 'Deal the cards'}</button>
         </div>
         <div class="start-online">
           <button class="primary big" id="opt-create">Create a room</button>
           <div class="or"><span>or join a friend’s room</span></div>
           <div class="join-row"><input id="opt-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false"><button id="opt-join">Join room</button></div>
-          <p class="muted small">Create a room and send the invite link to your friends. Up to 8 players; empty seats can be filled with bots.</p>
+          <p class="muted small">Create a room and send the invite link to your friends. Up to ${dice ? 6 : 8} players; empty seats can be filled with bots.</p>
         </div>
         <p class="start-error" id="opt-error"></p>
         <button class="ghost" id="opt-rules">How to play</button>`;
@@ -992,6 +1006,12 @@ export class Hud {
       // Least Count: how many rounds.
       const roundsPick = seg('#opt-rounds');
       $b('#opt-rounds-row').hidden = this.game !== 'leastcount';
+      // Liar's dice: whether ones are wild, with a line on what that means.
+      const onesPick = seg('#opt-ones');
+      const showOnes = () => ($b('#opt-ones-hint').textContent = ONES[onesPick()].hint);
+      $b('#opt-ones').addEventListener('change', showOnes);
+      showOnes();
+      $b('#opt-ones-row').hidden = $b('#opt-ones-hint').hidden = !dice;
       // Doodle: how many times everyone draws.
       const lapsPick = seg('#opt-laps');
       $b('#opt-laps-row').hidden = this.game !== 'doodle';
@@ -1041,7 +1061,7 @@ export class Hud {
 
       const finish = (choice) => {
         close();
-        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), poolRules: pool ? poolPick() : defaults.poolRules, rounds: Number(roundsPick()), laps: Number(lapsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
+        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), poolRules: pool ? poolPick() : defaults.poolRules, rounds: Number(roundsPick()), laps: Number(lapsPick()), ones: onesPick(), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
       };
       const onlineName = () => {
         const name = nameInput.value.trim();
@@ -1136,7 +1156,7 @@ export class Hud {
 
   showRules() {
     const body = el('div', 'rules');
-    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES, bluff: BLUFF_RULES, literature: LITERATURE_RULES, doodle: DOODLE_RULES }[this.game] ?? DEAL_RULES;
+    body.innerHTML = { callbridge: CALLBRIDGE_RULES, judgement: JUDGEMENT_RULES, bingo: BINGO_RULES, wordle: WORDLE_RULES, pool: POOL_RULES, sudoku: SUDOKU_RULES, leastcount: LEASTCOUNT_RULES, poker: POKER_RULES, bluff: BLUFF_RULES, literature: LITERATURE_RULES, doodle: DOODLE_RULES, liarsdice: DICE_RULES }[this.game] ?? DEAL_RULES;
     if (this.game === 'poker') body.querySelector('.pk-ranks-slot')?.replaceWith(handRankings());
     if (deckStyle() === 'colours' && PLAYING_CARD_GAMES.has(this.game)) body.prepend(colourOrderNote(this.game));
     // The fantasy deck's guide stays here after "Don't show this again".
@@ -1268,6 +1288,19 @@ const LITERATURE_RULES = `
         <li>When one team has no cards left, the team that still has cards claims whatever remains. If the turn is with the team that is out, that player chooses who on the other team makes those claims.</li>
       </ul>
       <p class="muted">The team with more half-suits wins. Four each is a tie. Online you have 60 seconds to ask or claim.</p>`;
+
+const DICE_RULES = `
+      <p><b>Goal:</b> be the last player with dice. Everyone starts with ${START_DICE}.</p>
+      <ul>
+        <li>Each round everyone rolls their dice under a cup. You see your own dice and nobody else's.</li>
+        <li>Players take turns to <b>bid</b> on how many dice of one face are on the whole table, counting everyone's: “four 5s” means at least four fives in all the cups together.</li>
+        <li>Each bid must top the last one: <b>more dice</b> of any face, or the <b>same number of a higher face</b>. Four 5s can become four 6s, or five of anything.</li>
+        <li>Instead of bidding, you can call <b>Liar!</b> on the last bid. Every cup comes up and the dice are counted.</li>
+        <li>If there are fewer than the bid said, the bidder loses a die. If there are at least that many, the caller loses a die.</li>
+        <li><b>Ones are wild</b> (the usual way): a one counts as every face, so nobody bids on ones. With <b>plain</b> ones, a one is just a one and can be bid on like any face.</li>
+        <li>Whoever lost the die starts the next round. Lose your last die and you're out.</li>
+      </ul>
+      <p class="muted">To bid, tap a face, set how many with − and +, then <b>Bid</b>. Two to six play against the computer or online. Online you have 45 seconds to bid or call.</p>`;
 
 const DOODLE_RULES = `
       <p><b>Goal:</b> the most points after everyone has drawn. One player draws a secret word and everyone else races to guess it.</p>

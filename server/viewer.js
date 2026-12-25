@@ -259,6 +259,27 @@ export class Viewer {
         cards,
       };
     }
+    if (game.kind === 'liarsdice') {
+      // Your own dice only, until a call lifts every cup. The rest is a count.
+      const open = state.phase === 'reveal';
+      return {
+        players: state.players.map((p) => ({ id: p.id, count: p.count, out: p.out, bid: p.bid, dice: open || p.id === this.seat ? p.dice : null })),
+        ones: state.ones,
+        wild: state.wild,
+        round: state.round,
+        total: state.total,
+        current: state.current,
+        starter: state.starter,
+        phase: state.phase,
+        bid: state.bid,
+        bids: state.bids,
+        caller: state.caller,
+        loser: state.loser,
+        counted: state.counted,
+        winners: state.winners.map((p) => p.id),
+        cards,
+      };
+    }
     if (game.kind === 'literature') {
       // Your own hand only. The card being handed over is face up for everyone,
       // and every question and scored half-suit is public.

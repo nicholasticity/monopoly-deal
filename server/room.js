@@ -30,6 +30,9 @@ import { BluffGame } from '../src/bluff/engine.js';
 import { BluffAI } from '../src/bluff/ai.js';
 import { LiteratureGame } from '../src/literature/engine.js';
 import { LiteratureAI } from '../src/literature/ai.js';
+import { DiceGame } from '../src/dice/engine.js';
+import { DiceAI } from '../src/dice/ai.js';
+import { ONES, DEFAULT_ONES } from '../src/dice/rules.js';
 import { DoodleGame } from '../src/doodle/engine.js';
 import { DoodleAI } from '../src/doodle/ai.js';
 import { DRAW_SECONDS, PICK_SECONDS, LAP_COUNTS, DEFAULT_LAPS } from '../src/doodle/rules.js';
@@ -69,7 +72,7 @@ export async function youtubeTitle(id) {
 const cleanTitle = (t) => String(t).replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const ACTION_KINDS = new Set(['bank', 'property', 'moveWild', 'rent', 'action', 'end']);
 // Each game's engine and bot.
-const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI], bluff: [BluffGame, BluffAI], literature: [LiteratureGame, LiteratureAI], doodle: [DoodleGame, DoodleAI] };
+const ENGINES = { deal: [Game, AIController], callbridge: [CallBridgeGame, CallBridgeAI], judgement: [JudgementGame, JudgementAI], bingo: [BingoGame, BingoAI], wordle: [WordleGame, WordleAI], pool: [PoolGame, PoolAI], sudoku: [SudokuGame, SudokuAI], leastcount: [LeastCountGame, LeastCountAI], poker: [PokerGame, PokerAI], bluff: [BluffGame, BluffAI], literature: [LiteratureGame, LiteratureAI], doodle: [DoodleGame, DoodleAI], liarsdice: [DiceGame, DiceAI] };
 // Decisions everyone makes at the same time (Bingo grids, Wordle guesses, Sudoku
 // numbers, Doodle guesses): each player sees only their own clock.
 const TOGETHER = new Set(['arrange', 'guess', 'cell', 'answer']);
@@ -113,6 +116,8 @@ export class Room {
     this.rounds = DEFAULT_ROUNDS;
     // Doodle: how many times everyone draws.
     this.laps = DEFAULT_LAPS;
+    // Liar's dice: whether ones are wild.
+    this.ones = DEFAULT_ONES;
     // Poker: starting stack and blinds (10/20 on 1,000).
     this.stack = DEFAULT_STACK;
     // Pool: 8-ball, or own sets (three to five players, a set of balls each).
@@ -352,6 +357,12 @@ export class Room {
   setLaps(m, n) {
     if (!this.isHost(m) || this.status !== 'lobby' || !LAP_COUNTS.includes(n)) return;
     this.laps = n;
+    this.broadcastRoom();
+  }
+
+  setOnes(m, key) {
+    if (!this.isHost(m) || this.status !== 'lobby' || !ONES[key]) return;
+    this.ones = key;
     this.broadcastRoom();
   }
 
@@ -599,7 +610,7 @@ export class Room {
     if (this.kind === 'pool' && this.poolRules === 'sets') return Math.min(n, SET_PLAYERS.at(-1));
     if (this.kind === 'pool') return Math.min(n, seatsFor(n));
     if (this.kind === 'literature') return n > 6 ? Math.min(n, 8) : n;
-    return n;
+    return Math.min(n, maxFor(this.kind));
   }
 
   // Literature needs six or eight. Empty seats fill with bots: up to six, or up to eight once seven are already here.
@@ -638,7 +649,7 @@ export class Room {
     const view = { sync: (g, ms) => sleep(ms * pace * this.timeScale) };
     // Doodle's turns run on the clock; tests (timeScale 0) keep them short.
     const doodle = this.kind === 'doodle' && this.timeScale < 1 ? { drawMs: Math.max(0.03, this.timeScale) * DRAW_SECONDS * 1000, pickMs: Math.max(0.03, this.timeScale) * PICK_SECONDS * 1000 } : {};
-    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, poolRules: this.poolRules, ...doodle, ...(this.kind === 'doodle' && { laps: this.laps }) });
+    const game = new Engine({ players, view, words: this.words, scoring: this.scoring, level: this.level, rounds: this.rounds, stack: this.stack, blinds: this.blinds, poolRules: this.poolRules, ones: this.ones, ...doodle, ...(this.kind === 'doodle' && { laps: this.laps }) });
     this.game = game;
     this.status = 'playing';
     game.on((type, data) => this.onGameEvent(game, type, data));
@@ -723,7 +734,7 @@ export class Room {
         break;
       case 'gameover': {
         const w = data.winner;
-        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle'].includes(game.kind)) {
+        if (['callbridge', 'judgement', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle', 'liarsdice'].includes(game.kind)) {
           this.broadcast({ type: 'gameover', winnerId: w.id, winnerIds: data.winners.map((p) => p.id) });
           break;
         }
@@ -877,6 +888,7 @@ export class Room {
       level: this.level,
       rounds: this.rounds,
       laps: this.laps,
+      ones: this.ones,
       stack: this.stack,
       blinds: this.blinds,
       max: maxFor(this.kind, this.poolRules),
@@ -1044,6 +1056,17 @@ class SeatController {
 
   callBluff(game, me) {
     return this.room.ask(this.m, 'doubt', {}, () => this.m.ai.callBluff(game, me), (v) => (typeof v === 'boolean' ? v : null));
+  }
+
+  // Liar's dice: a bid or a call. The engine checks it and has the bot play if it won't do.
+  chooseDiceBid(game, me) {
+    const parse = (v) => {
+      if (!v || typeof v !== 'object') return null;
+      if (v.liar === true) return { liar: true };
+      const b = v.bid;
+      return b && typeof b === 'object' && Number.isInteger(b.qty) && Number.isInteger(b.face) ? { bid: { qty: b.qty, face: b.face } } : null;
+    };
+    return this.room.ask(this.m, 'dicebid', {}, () => this.m.ai.chooseDiceBid(game, me), parse);
   }
 
   // Literature. The engine checks the question or the claim, and the seat.
