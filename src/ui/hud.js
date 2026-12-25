@@ -970,7 +970,7 @@ export class Hud {
         const partners = mine === 1 ? 'You' : `You and ${mine - 1} bot partner${mine > 2 ? 's' : ''}`;
         $b('#opt-pool-hint').textContent = poolPick() === 'sets'
           ? 'Everyone gets their own colour of balls. The first to pot all theirs wins.'
-          : `${mine} vs ${theirs}: ${partners} against ${theirs} bot${theirs > 1 ? 's' : ''}. Teams take turns, teammates in turn.`;
+          : `${mine} vs ${theirs}: ${partners} against ${theirs} bot${theirs > 1 ? 's' : ''}.${n > 2 ? ' Teams take turns, teammates in turn.' : ''}`;
       };
       $b('#opt-opp').addEventListener('change', () => pool && showPoolHint());
       $b('#opt-pool').addEventListener('change', () => {
