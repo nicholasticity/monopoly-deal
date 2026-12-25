@@ -1783,84 +1783,44 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .pool-canvas.hidden, .pool-cards.hidden, .pool-power.hidden, .pool-wheel.hidden, .pool-spin.hidden, .pool-spin-pad.hidden, .pool-hint.hidden { display: none; }
 
 /* The two sides' cards across the top, VS between them. */
-.pool-cards { position: absolute; display: flex; align-items: stretch; justify-content: center; gap: 12px; pointer-events: none; }
-.pool-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  /* Exactly its share of the row, however long the names (they're cut short instead). */
-  flex: none;
-  width: var(--card-w);
-  min-width: 0;
-  overflow: hidden;
-  padding: 6px 12px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(36, 56, 82, 0.95), rgba(18, 30, 46, 0.95));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-  transition: border-color 0.25s, box-shadow 0.25s;
-}
-.pool-card.right { flex-direction: row-reverse; text-align: right; order: 2; }
-.pool-vs { order: 1; }
-.pool-card.on { border-color: rgba(255, 215, 94, 0.85); box-shadow: 0 0 0 1px rgba(255, 215, 94, 0.35), 0 0 22px rgba(255, 215, 94, 0.28); }
-.pool-card.winner { border-color: var(--gold); background: linear-gradient(180deg, rgba(120, 92, 20, 0.9), rgba(60, 44, 10, 0.9)); }
+.pool-cards { position: absolute; pointer-events: none; }
+.pool-cards > * { position: absolute; }
+/* Each side's column: its player pills (styled with every game's pills, .board.pills),
+   then a strip of the group's seven balls and the 8, the strip as wide as the pills so
+   all eight balls show however many players a side has. */
 .pool-vs {
-  align-self: center;
-  width: var(--vs-w);
+  display: grid;
+  place-items: center;
   color: rgba(255, 255, 255, 0.55);
   font-size: 0.95rem;
   font-weight: 900;
   font-style: italic;
   letter-spacing: 0.04em;
-  text-align: center;
 }
-.pc-avatars { display: flex; flex: none; }
-.pc-avatars .pc-player + .pc-player { margin-left: -10px; }
-.pool-card.right .pc-avatars { flex-direction: row-reverse; }
-.pool-card.right .pc-avatars .pc-player + .pc-player { margin-left: 0; margin-right: -10px; }
-/* An avatar, with a ring that runs down while their shot clock does (--left: 1 to 0). */
-.pc-player {
-  --ring: rgba(255, 255, 255, 0.18);
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  background: conic-gradient(var(--ring) 0 360deg);
-  padding: 3px;
+.small .pool-vs { font-size: 0.62rem; letter-spacing: 0; }
+.pool-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  transition: box-shadow 0.25s, background 0.25s;
 }
-.pc-player.on { --ring: var(--gold); }
-.pc-player.timed { background: conic-gradient(var(--ring) calc(var(--left) * 360deg), rgba(255, 255, 255, 0.12) 0); }
-.pc-player.timed.low { --ring: #ff6b6b; }
-.pc-player.winner { --ring: var(--gold); }
-.pc-player.talking { box-shadow: 0 0 0 2px #5fd68a, 0 0 12px rgba(95, 214, 138, 0.85); }
-.pc-initial {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  background: var(--c);
-  color: #15120a;
-  font-weight: 900;
-  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.25);
+.pool-strip.on { box-shadow: inset 0 0 0 1px rgba(255, 215, 94, 0.55); background: rgba(255, 215, 94, 0.08); }
+.pool-strip.winner { box-shadow: inset 0 0 0 1px var(--gold); background: rgba(255, 215, 94, 0.16); }
+/* The shot clock: the turn ring round the avatar runs down instead of spinning, red
+   near the end (--left: 1 to 0). */
+.board.pool.pills .seat-panel.timed .avatar::after {
+  animation: none;
+  background: conic-gradient(var(--ring, var(--gold)) calc(var(--left) * 360deg), rgba(255, 255, 255, 0.14) 0);
 }
-.pc-player .mic { position: absolute; right: -4px; bottom: -2px; width: 14px; height: 14px; }
-.pc-text { display: flex; flex: 1 1 0; flex-direction: column; gap: 5px; min-width: 0; }
-.pool-card.right .pc-text { align-items: flex-end; }
-/* A long name ends in "…" rather than running out of its card (max-width: the right
-   card's names line up on the right, which would otherwise let them grow past it). */
-.pc-names { max-width: 100%; overflow: hidden; color: #e8eef6; font-size: 0.9rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.pc-names i { margin: 0 5px; color: var(--muted); font-style: normal; font-weight: 400; }
-.pc-names .now { color: var(--gold); }
-/* The group's seven balls (dim once potted, or blank slots while the table is open), then the 8. */
-.pc-balls { display: flex; gap: 3px; }
-.pool-card.right .pc-balls { flex-direction: row-reverse; }
+.board.pool.pills .seat-panel.timed.low .avatar::after { --ring: #ff6b6b; }
 .pc-ball {
   display: grid;
   place-items: center;
+  flex: none;
   width: 17px;
   height: 17px;
   border-radius: 50%;
@@ -1874,19 +1834,10 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .pc-ball.st { background: radial-gradient(circle at 50% 50%, #fff 0 30%, transparent 32%), linear-gradient(180deg, #f7f3e8 0 24%, var(--b) 24% 76%, #f7f3e8 76%); }
 .pc-ball.out { opacity: 0.22; filter: grayscale(1); }
 .pc-ball.blank { background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
-.pc-ball.eight { margin-left: 4px; }
-.pool-card.right .pc-ball.eight { margin-left: 0; margin-right: 4px; }
-/* Phones: all eight balls still fit in half the width, with two avatars on a team. */
-.small .pool-card { gap: 5px; padding: 5px 7px; border-radius: 12px; }
-.small .pc-player { width: 30px; height: 30px; padding: 2px; }
-.small .pc-avatars .pc-player + .pc-player { margin-left: -14px; }
-.small .pool-card.right .pc-avatars .pc-player + .pc-player { margin-left: 0; margin-right: -14px; }
-.small .pc-names { font-size: 0.74rem; }
-.small .pool-vs { font-size: 0.62rem; letter-spacing: 0; }
-.small .pc-ball { width: 11px; height: 11px; font-size: 0; }
-.small .pc-balls { gap: 2px; }
-.small .pc-ball.eight { margin-left: 2px; }
-.small .pool-card.right .pc-ball.eight { margin-left: 0; margin-right: 2px; }
+.pc-ball.eight { margin-left: 5px; }
+.small .pc-ball { width: 14px; height: 14px; font-size: 0; }
+.small .pool-strip { gap: 3px; }
+.small .pc-ball.eight { margin-left: 4px; }
 
 /* The power cue on the left: drag it down (--pull 0 to 1), let go to shoot. */
 .pool-power {
