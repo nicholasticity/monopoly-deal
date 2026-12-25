@@ -10,6 +10,11 @@ import { PokerView } from './render/poker-view.js';
 import { BluffView } from './render/bluff-view.js';
 import { LiteratureView } from './render/literature-view.js';
 import { DoodleView } from './render/doodle-view.js';
+import { DiceView } from './render/dice-view.js';
+import * as DiceUI from './ui/dice.js';
+import { DiceGame } from './dice/engine.js';
+import { DiceAI } from './dice/ai.js';
+import { onesOf } from './dice/rules.js';
 import * as DoodleUI from './ui/doodle.js';
 import { DoodleGame } from './doodle/engine.js';
 import { DoodleAI } from './doodle/ai.js';
@@ -75,6 +80,7 @@ const views = {
   bluff: new BluffView(stage),
   literature: new LiteratureView(stage),
   doodle: new DoodleView(stage),
+  liarsdice: new DiceView(stage),
 };
 let kind = null;
 let view = null;
@@ -90,7 +96,7 @@ if (!localStorage.getItem('md-keys')) {
   localStorage.setItem('md-keys', '2');
 }
 const lastGame = localStorage.getItem('md-game');
-let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), poolLevel: localStorage.getItem('md-pool-level') || 'normal', poolRules: localStorage.getItem('md-pool-rules') === 'sets' ? 'sets' : '8ball', rounds: roundCount(Number(localStorage.getItem('md-rounds'))), laps: lapCount(Number(localStorage.getItem('md-laps'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
+let settings = { game: GAMES[lastGame] ? lastGame : DEFAULT_GAME, mode: 'solo', name: localStorage.getItem('md-name') || '', opponents: 3, words: DEFAULT_WORDS, scoring: localStorage.getItem('md-scoring') || DEFAULT_SCORING, level: levelOf(localStorage.getItem('md-level')), poolLevel: localStorage.getItem('md-pool-level') || 'normal', poolRules: localStorage.getItem('md-pool-rules') === 'sets' ? 'sets' : '8ball', ones: onesOf(localStorage.getItem('md-dice-ones')), diceOpponents: Number(localStorage.getItem('md-dice-opp')) || 2, rounds: roundCount(Number(localStorage.getItem('md-rounds'))), laps: lapCount(Number(localStorage.getItem('md-laps'))), stack: stakesOf({ stack: Number(localStorage.getItem('md-stack')) }).stack, blinds: stakesOf({ blinds: localStorage.getItem('md-blinds') || blindsKey(DEFAULT_BLINDS) }).blinds, code: '' };
 
 const activeHuman = () => (online ? online.human : human);
 
@@ -179,6 +185,12 @@ function updateStatus() {
     hud.setGameInfo(BluffUI.gameInfo(state));
     return;
   }
+  if (game.kind === 'liarsdice') {
+    const { text, mine } = DiceUI.diceStatus(state, 0);
+    hud.setStatus(text, mine);
+    hud.setGameInfo(DiceUI.gameInfo(state));
+    return;
+  }
   if (game.kind === 'literature') {
     const { text, mine } = LiteratureUI.literatureStatus(state, 0);
     hud.setStatus(text, mine);
@@ -241,13 +253,14 @@ function newGame(opts) {
     bluff: [BluffGame, BluffAI, BluffUI.BluffHuman],
     literature: [LiteratureGame, LiteratureAI, LiteratureUI.LiteratureHuman],
     doodle: [DoodleGame, DoodleAI, DoodleUI.DoodleHuman],
+    liarsdice: [DiceGame, DiceAI, DiceUI.DiceHuman],
   }[kind];
   human = new Human(hud, view);
   const players = [{ name: opts.name || 'You', isHuman: true, controller: human }];
   for (let i = 0; i < opts.opponents; i++) players.push({ name: BOT_NAMES[i], controller: new Bot({ delay: botDelay(kind), ...(kind === 'pool' && { level: opts.poolLevel }) }) });
   // Wordle on your own has no clock: a word lasts until you get it or run out of guesses.
   const untimed = kind === 'wordle' && !opts.opponents;
-  game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, laps: opts.laps, stack: opts.stack, blinds: opts.blinds, poolRules: opts.poolRules, ...(untimed && { roundMs: 0 }) });
+  game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, laps: opts.laps, stack: opts.stack, blinds: opts.blinds, poolRules: opts.poolRules, ones: opts.ones, ...(untimed && { roundMs: 0 }) });
   // In Wordle the speed is only how fast the bots think, and pool's shots play out in real time.
   view.pace = paceFor(kind);
   hud.clearLog();
@@ -260,7 +273,7 @@ function newGame(opts) {
       cueLog(data.text, data.kind);
     } else if (type === 'toast') hud.toast(data.text, data.kind);
     // Call Bridge and Judgement: no chime for every card you play.
-    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast, doodle: DoodleUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
+    else if (type === 'turn' && data.player.isHuman) hud.yourTurn(data.what ? ({ bingo: BingoUI.turnToast, wordle: WordleUI.turnToast, pool: PoolUI.turnToast, sudoku: SudokuUI.turnToast, leastcount: LeastCountUI.turnToast, poker: PokerUI.turnToast, bluff: BluffUI.turnToast, literature: LiteratureUI.turnToast, doodle: DoodleUI.turnToast, liarsdice: DiceUI.turnToast }[kind] ?? turnToast)(data.what) : undefined, { quiet: data.what === 'play' });
     // Bingo: players get ready one by one while everyone arranges. Wordle and Sudoku:
     // moves come in from everyone at once.
     else if (type === 'state' && ['bingo', 'wordle', 'sudoku', 'doodle'].includes(current.kind)) view.layout();
@@ -300,6 +313,8 @@ async function onGameOver(winner) {
     await hud.showResult(LiteratureUI.gameResult(finished.state, 0));
   } else if (finished.kind === 'doodle') {
     await hud.showResult(DoodleUI.gameResult(finished.state, 0));
+  } else if (finished.kind === 'liarsdice') {
+    await hud.showResult(DiceUI.gameResult(finished.state, 0));
   } else {
     const sets = winner.piles.filter(R.isComplete).map((p) => p.color);
     const stats = `Finished on turn ${finished.state.turn} with ${[...new Set(sets)].length} complete sets.`;
@@ -354,12 +369,16 @@ async function startFlow(notice = null, home = false) {
   const opts = await hud.showStart({ ...settings, notice });
   if (opts.mode === 'home') return startFlow(null, 'back');
   // Pool's 1 vs 1 or 2 vs 2 is its own setting, not the other games' number of opponents.
-  const own = kind === 'pool' ? { opponents: settings.opponents, ...(opts.poolRules === 'sets' ? { poolSetOpponents: opts.opponents } : { poolOpponents: opts.opponents }) } : kind === 'literature' ? { opponents: settings.opponents, literatureOpponents: opts.opponents } : {};
+  const own = kind === 'pool' ? { opponents: settings.opponents, ...(opts.poolRules === 'sets' ? { poolSetOpponents: opts.opponents } : { poolOpponents: opts.opponents }) } : kind === 'literature' ? { opponents: settings.opponents, literatureOpponents: opts.opponents } : kind === 'liarsdice' ? { opponents: settings.opponents, diceOpponents: opts.opponents } : {};
   settings = { ...settings, ...opts, ...own, mode: opts.mode === 'solo' ? 'solo' : 'online' };
   localStorage.setItem('md-scoring', settings.scoring);
   localStorage.setItem('md-level', settings.level);
   if (settings.poolLevel) localStorage.setItem('md-pool-level', settings.poolLevel);
   if (kind === 'pool') localStorage.setItem('md-pool-rules', settings.poolRules);
+  if (kind === 'liarsdice') {
+    localStorage.setItem('md-dice-ones', settings.ones);
+    localStorage.setItem('md-dice-opp', settings.diceOpponents);
+  }
   localStorage.setItem('md-rounds', settings.rounds);
   localStorage.setItem('md-laps', settings.laps ?? lapCount());
   localStorage.setItem('md-stack', settings.stack ?? DEFAULT_STACK);

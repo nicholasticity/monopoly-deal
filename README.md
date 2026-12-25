@@ -1,12 +1,13 @@
 # Game Room
 
-Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bingo, Wordle, Doodle, Sudoku and
-Pool: the site is called Game Room, and each game keeps its own name inside it.
+Monopoly Deal, Call Bridge, Judgement, Least Count, Poker, Bluff, Literature, Liar’s Dice,
+Bingo, Wordle, Doodle, Sudoku and Pool: the site is called Game Room, and each game keeps its
+own name inside it.
 
 Nine games in one browser app, in plain JavaScript with no frameworks: **Monopoly Deal**,
 the trick-taking games **Call Bridge** and **Judgement**, the lowest-hand card game **Least
 Count**, no-limit Texas Hold’em **Poker**, pen-and-paper **Bingo** (the 5×5,
-1–25 kind), a **Wordle** race, **Doodle** (draw a word while the others guess it), a **Sudoku** race and 8-ball **Pool**. Pick one on the home screen, then play against 1–4 computer opponents on a
+1–25 kind), **Liar’s Dice** (bid on everyone’s hidden dice, or call the last bid a lie), a **Wordle** race, **Doodle** (draw a word while the others guess it), a **Sudoku** race and 8-ball **Pool**. Pick one on the home screen, then play against 1–4 computer opponents on a
 2D table, or
 **online with friends**: create a room, send the
 invite link, and play in your browsers (up to 8 players, bots fill empty seats).

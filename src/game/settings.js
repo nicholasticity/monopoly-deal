@@ -10,6 +10,7 @@ export const GAMES = {
   poker: { name: 'Poker', tagline: 'No-limit Texas Hold’em. Bet, raise or fold through the community cards; the last stack wins.' },
   bluff: { name: 'Bluff', tagline: 'Lay cards face down and call the next rank. Call bluff, or be the first to run out of cards.' },
   literature: { name: 'Literature', tagline: 'Two teams ask for cards and claim half-suits. Remember every question.' },
+  liarsdice: { name: 'Liar’s Dice', tagline: 'Roll under your cup and bid on the whole table’s dice. Call a liar, or lose a die.' },
   bingo: { name: 'Bingo', tagline: 'Arrange 1–25 on your grid, take turns calling numbers, and be the first to cross off five lines.' },
   wordle: { name: 'Wordle', tagline: 'Everyone races to guess the same five-letter word. The first to get it scores a point.' },
   doodle: { name: 'Doodle', tagline: 'One player draws a secret word and everyone else races to guess it. Then the pen moves on.' },
@@ -52,11 +53,13 @@ export const botDelay = (kind) => ({ wordle: SPEED.wordleDelay, sudoku: SPEED.su
 
 // Pool's shots play out in real time, and Wordle's and Sudoku's pauses stay put: the
 // speed's pace (shorter pauses) is for the other games.
-export const paceFor = (kind) => (kind === 'wordle' || kind === 'pool' || kind === 'sudoku' || kind === 'doodle' ? 1 : SPEED.pace);
+// Liar's dice paces itself: the dice show for as long as it takes to count them.
+export const paceFor = (kind) => (kind === 'wordle' || kind === 'pool' || kind === 'sudoku' || kind === 'doodle' || kind === 'liarsdice' ? 1 : SPEED.pace);
 
 // Most seats a game has in an online room: pool's 8-ball seats everyone as two teams
 // (one a player bigger when the number is odd); own sets (poolRules 'sets') up to five.
-export const maxFor = (kind, poolRules = '8ball') => (kind === 'pool' && poolRules === 'sets' ? 5 : MAX_PLAYERS);
+// Liar's dice seats up to six (thirty dice).
+export const maxFor = (kind, poolRules = '8ball') => (kind === 'pool' && poolRules === 'sets' ? 5 : kind === 'liarsdice' ? 6 : MAX_PLAYERS);
 // Pool's two games: 8-ball, and own sets (three to five players, a set each).
 export const POOL_RULES = { '8ball': { name: '8-Ball' }, sets: { name: 'Own sets' } };
 
@@ -71,5 +74,5 @@ export const MAX_PLAYERS = 8;
 // has five minutes for each number they put in (cell) before a bot fills in for them, and
 // a Least Count player 45 s to throw (or call Show), and a Poker player 45 s to act.
 // Doodle: 20 s for the drawer to pick a word (the turn itself is 80 s); a guess can
-// take as long as the turn lasts.
-export const TIMEOUTS = { turn: 90, payment: 45, justsayno: 30, discard: 45, trump: 120, bid: 120, play: 90, arrange: 60, call: 30, guess: 180, shot: 60, cell: 300, throw: 45, act: 45, lay: 45, doubt: 20, lit: 60, seat: 30, word: 20, answer: 120 };
+// take as long as the turn lasts. Liar's dice: 45 s to bid or call.
+export const TIMEOUTS = { turn: 90, payment: 45, justsayno: 30, discard: 45, trump: 120, bid: 120, play: 90, arrange: 60, call: 30, guess: 180, shot: 60, cell: 300, throw: 45, act: 45, lay: 45, doubt: 20, lit: 60, seat: 30, word: 20, answer: 120, dicebid: 45 };
