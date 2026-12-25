@@ -92,3 +92,15 @@ test('bots play whole games: everyone draws, scores add up and someone wins', as
     assert.equal(winner.score, Math.max(...state.players.map((p) => p.score)));
   }
 });
+
+test('Doodle rounds: 1 to 5 times round the table, 2 by default', async () => {
+  const { lapCount, LAP_COUNTS, DEFAULT_LAPS } = await import('../src/doodle/rules.js');
+  assert.deepEqual(LAP_COUNTS, [1, 2, 3, 4, 5]);
+  assert.equal(lapCount(4), 4);
+  assert.equal(lapCount(0), DEFAULT_LAPS);
+  assert.equal(lapCount(9), DEFAULT_LAPS);
+  const { DoodleGame } = await import('../src/doodle/engine.js');
+  const players = Array.from({ length: 3 }, (_, i) => ({ name: `P${i}`, isHuman: false, controller: {} }));
+  assert.equal(new DoodleGame({ players, laps: 4 }).state.turns, 12);
+  assert.equal(new DoodleGame({ players }).state.turns, 9);
+});

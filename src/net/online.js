@@ -103,6 +103,7 @@ export class OnlineSession {
       scoring: (scoring) => this.send('scoring', { scoring }),
       level: (level) => this.send('level', { level }),
       rounds: (rounds) => this.send('rounds', { rounds }),
+      laps: (laps) => this.send('laps', { laps }),
       stack: (stack) => this.send('stack', { stack }),
       blinds: (blinds) => this.send('blinds', { blinds }),
       game: (game) => this.send('game', { game }),
