@@ -108,4 +108,64 @@ for (let g = 0; g < games; g++) {
 }
 console.log(`games=${games} (${stats.byTeams[2]} 1v1, ${stats.byTeams[4]} 2v2), ${(stats.shots / games).toFixed(0)} shots a game, ${(stats.fouls / stats.shots * 100).toFixed(0)}% of shots fouls`);
 console.log(`won by sinking the 8 after clearing the group: ${stats.wins}; by the other side potting it early or fouling on it: ${stats.losses}`);
+
+// Own sets: three to five players, each for themselves.
+for (const n of R.SET_PLAYERS) {
+  const sets = R.setsFor(n);
+  const flat = sets.flat();
+  if (sets.some((x) => x.length !== R.setSize(n)) || new Set(flat).size !== flat.length || flat.includes(8)) fail(`bad sets for ${n}`);
+  const balls = R.rackSets(sets, mulberry32(n));
+  if (balls.length !== flat.length + 2) fail(`the ${n}-player rack has ${balls.length} balls`);
+  for (let i = 0; i < balls.length; i++) for (let k = i + 1; k < balls.length; k++) {
+    if (Math.hypot(balls[i].x - balls[k].x, balls[i].y - balls[k].y) < 2 * 0.028575 - 1e-6) fail(`balls ${balls[i].id} and ${balls[k].id} overlap in the ${n}-player rack`);
+  }
+  if (balls.some((b) => b.x > 1.98 - 0.028575)) fail('the rack runs off the table');
+}
+{
+  const sets = R.setsFor(3);
+  const before = R.rackSets(sets, mulberry32(9));
+  const js = (events, set = sets[0], b = before, brk = false) => R.judgeSetShot({ before: b, events, set, brk });
+  const mine = sets[0][0];
+  const theirs = sets[1][0];
+  if (!js(ev(mine, [mine])).again) fail('sets: potting your own should carry on');
+  if (!js(ev(theirs, [])).foul) fail('sets: hitting another set first should be a foul');
+  if (js(ev(mine, [theirs])).foul || js(ev(mine, [theirs])).again) fail('sets: potting only someone else’s ball is no foul and no second shot');
+  if (!js(ev(mine, [8])).lose) fail('sets: an early 8 should put you out');
+  const clear = before.map((b) => (sets[0].includes(b.id) ? { ...b, potted: true } : { ...b }));
+  if (!js(ev(8, [8]), sets[0], clear).win) fail('sets: the 8 after your set should win');
+  if (!js(ev(8, [8, 0]), sets[0], clear).lose) fail('sets: the 8 with a scratch should put you out');
+  if (!js(ev(mine, [8]), sets[0], before, true).respot8) fail('sets: an 8 on the break goes back');
+  if (R.nextIn(0, [false, true, false]) !== 2 || R.nextIn(2, [false, true, false]) !== 0) fail('sets: turns should skip anyone out');
+}
+const setGames = Number(process.argv[3] || 24);
+const setStats = { shots: 0, on8: 0, last: 0, outs: 0, by: { 3: 0, 4: 0, 5: 0 } };
+for (let g = 0; g < setGames; g++) {
+  const rng = mulberry32(500 + g);
+  const n = R.SET_PLAYERS[g % 3];
+  const players = Array.from({ length: n }, (_, i) => ({ name: `Bot${i}`, controller: new PoolAI({ level: ['easy', 'normal', 'hard'][g % 3] }) }));
+  const game = new PoolGame({ players, rng, poolRules: 'sets' });
+  const { state } = game;
+  if (state.mode !== 'sets' || state.balls.length !== n * R.setSize(n) + 2) fail('sets game not set up');
+  game.on((type) => {
+    if (type === 'state') {
+      if (state.out[state.current] && state.phase === 'aim') fail('a player who is out got a shot');
+      if (state.shots > 600) game.abort();
+    }
+  });
+  try {
+    await game.run();
+  } catch (e) {
+    if (e.constructor.name === 'GameAborted') fail(`sets game ${g} (${n} players) never ended (${state.shots} shots)`);
+    throw e;
+  }
+  if (state.winners.length !== 1 || state.out[state.winners[0].id]) fail('sets: wrong winner');
+  const w = state.winners[0];
+  setStats.shots += state.shots;
+  setStats.by[n]++;
+  setStats.outs += state.out.filter(Boolean).length;
+  if (R.setLeft(state.balls, state.sets[w.id]) === 0 && state.balls.find((b) => b.id === 8).potted) setStats.on8++;
+  else if (state.out.filter(Boolean).length === n - 1) setStats.last++;
+  else fail('sets: game over with no 8 and players left');
+}
+console.log(`own sets: games=${setGames} (${setStats.by[3]} with 3, ${setStats.by[4]} with 4, ${setStats.by[5]} with 5), ${(setStats.shots / setGames).toFixed(0)} shots a game, won on the 8: ${setStats.on8}, last left: ${setStats.last}, players out: ${setStats.outs}`);
 console.log('OK');

@@ -284,6 +284,7 @@ class Client {
     if (this.kind === 'leastcount') return this.checkHiddenLeastCount();
     if (this.kind === 'doodle') return this.checkHiddenDoodle();
     // Nothing is hidden at the pool table: just all sixteen balls.
+    if (this.kind === 'pool' && this.mirror.state.mode === 'sets') return this.mirror.state.balls.length >= 16 || fail(`${this.name} sees ${this.mirror.state.balls.length} balls`);
     if (this.kind === 'pool') return this.mirror.state.balls.length === 16 || fail(`${this.name} sees ${this.mirror.state.balls.length} balls`);
     const { state, you } = this.mirror;
     for (const c of state.deck) if (!c.hidden || c.key) fail(`${this.name} can see a deck card`);
@@ -424,9 +425,18 @@ async function playRound(clients, addBots = 0) {
     const ids = results[0].winnerIds;
     const { state } = clients[0].mirror;
     const team = state.players[ids[0]].team;
-    if (ids.length !== game.seats.length / 2 || ids.some((id) => state.players[id].team !== team)) fail('wrong pool winners');
-    if (!state.balls.find((b) => b.id === 8).potted) fail('the pool game ended with the 8 still up');
-    how = `${game.seats.length === 4 ? '2 vs 2, ' : ''}${state.shots} shots`;
+    if (state.mode === 'sets') {
+      // Own sets: one winner, on the 8 after their set, or the last one left.
+      if (ids.length !== 1 || state.out[ids[0]]) fail('wrong own-sets winner');
+      const cleared = state.sets[ids[0]].every((id) => state.balls.find((b) => b.id === id).potted);
+      if (!(cleared && state.balls.find((b) => b.id === 8).potted) && state.out.filter(Boolean).length !== state.players.length - 1) fail('own sets ended with no winner');
+      if (state.sets.length !== game.seats.length) fail('own sets: a set per player expected');
+      how = `own sets of ${state.players.length}, ${state.shots} shots`;
+    } else {
+      if (ids.length !== game.seats.length / 2 || ids.some((id) => state.players[id].team !== team)) fail('wrong pool winners');
+      if (!state.balls.find((b) => b.id === 8).potted) fail('the pool game ended with the 8 still up');
+      how = `${game.seats.length === 4 ? '2 vs 2, ' : ''}${state.shots} shots`;
+    }
   }
   if (game.kind === 'poker') {
     const ids = results[0].winnerIds;
@@ -804,6 +814,15 @@ alice.send('game', { game: 'pool' });
 const poolRoom = (await toPool).room;
 if (poolRoom.max !== 4 || poolRoom.seats !== 4) fail(`pool should seat 4 of 5 (got ${poolRoom.seats} of max ${poolRoom.max})`);
 if ((await playRound(clients)).seats.length !== 4) fail('pool did not seat two teams');
+// Own sets: all five play, each with a set of their own.
+const toSets = alice.next('room', (m) => m.room.poolRules === 'sets');
+alice.send('poolRules', { poolRules: 'sets' });
+const setsRoom = (await toSets).room;
+if (setsRoom.max !== 5 || setsRoom.seats !== 5) fail(`own sets should seat all 5 (got ${setsRoom.seats} of max ${setsRoom.max})`);
+if ((await playRound(clients)).seats.length !== 5) fail('own sets did not seat five');
+const backTo8 = alice.next('room', (m) => m.room.poolRules === '8ball');
+alice.send('poolRules', { poolRules: '8ball' });
+await backTo8;
 const poolBotsGone = alice.next('room', (m) => !m.room.members.some((x) => x.kind === 'bot'));
 for (const m of alice.room.members.filter((x) => x.kind === 'bot')) alice.send('kick', { id: m.id });
 await poolBotsGone;

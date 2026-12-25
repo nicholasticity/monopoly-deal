@@ -117,3 +117,93 @@ export function judgeShot({ before, events, groups, team, brk }) {
   const again = !foul && (brk ? objects.length > 0 : objects.some((id) => groupOf(id) === mine));
   return { foul, why, win: false, lose: false, again, assign, respot8: false };
 }
+
+// ---------- Own sets: three to five players, each for themselves ----------
+// A party version of 8-ball (as in "3-player 8-ball"): the object balls are shared out
+// in equal sets, one per player, each set its own colour. You may only hit your own set
+// first, potting one of yours keeps you at the table, and once your set is down you
+// shoot the 8 to win. Pot the 8 early or with a foul and you're out (the 8 goes back on
+// the spot); the last one left wins too. Balls of someone else's set that you pot stay
+// down, which helps them. No 16th or 17th ball comes with a real set, so this rack
+// makes up the extras, five each for three players, four for four, three for five.
+
+export const SET_PLAYERS = [3, 4, 5];
+// One colour per seat, picked to stay apart on green cloth and on a small screen.
+export const SET_COLORS = ['#e8322e', '#2f6df0', '#f6c615', '#9b4dea', '#ff8a1e'];
+export const SET_NAMES = ['Red', 'Blue', 'Yellow', 'Purple', 'Orange'];
+export const setSize = (n) => (n <= 3 ? 5 : n === 4 ? 4 : 3);
+// Each seat's balls: ids 1–7 and 9 upwards in order (8 stays the 8).
+export function setsFor(n) {
+  const size = setSize(n);
+  const ids = [];
+  for (let id = 1; ids.length < n * size; id++) if (id !== EIGHT) ids.push(id);
+  return Array.from({ length: n }, (_, k) => ids.slice(k * size, (k + 1) * size));
+}
+// Whose set a ball is in (a seat), or -1.
+export const ownerOf = (sets, id) => sets.findIndex((s) => s.includes(id));
+
+// The triangle as usual with the 8 in its middle, the sets mixed at random, and the
+// odd ball or two over fifteen in a sixth row behind it.
+export function rackSets(sets, rng = Math.random) {
+  const gap = 0.0002;
+  const spots = [];
+  for (let row = 0; row < 6; row++) {
+    for (let k = 0; k <= row; k++) spots.push({ x: FOOT_SPOT.x + row * (R * SQRT3 + gap), y: FOOT_SPOT.y + (k - row / 2) * (2 * R + gap), row, k });
+  }
+  const ids = shuffle(sets.flat(), rng);
+  const eight = spots.find((s) => s.row === 2 && s.k === 1);
+  // The fifteen triangle spots first, then the back row from its middle out.
+  const back = spots.filter((s) => s.row === 5).sort((a, b) => Math.abs(a.k - 2.5) - Math.abs(b.k - 2.5));
+  const order = [...spots.filter((s) => s.row < 5 && s !== eight), ...back];
+  const balls = [{ id: 0, x: HEAD_SPOT.x, y: HEAD_SPOT.y, potted: false }, { id: EIGHT, x: eight.x, y: eight.y, potted: false }];
+  ids.forEach((id, i) => balls.push({ id, x: order[i].x, y: order[i].y, potted: false }));
+  return balls.sort((a, b) => a.id - b.id);
+}
+
+export const setLeft = (balls, set) => balls.filter((b) => !b.potted && set.includes(b.id)).length;
+
+// The balls a seat may hit first: its set's, then the 8.
+export function setTargets(balls, set) {
+  const mine = balls.filter((b) => !b.potted && set.includes(b.id)).map((b) => b.id);
+  return mine.length ? mine : [EIGHT];
+}
+
+// What a player may hit first in either game: for 8-ball their team's group (or an
+// open table), for own sets their set.
+export function legalFor(state, seat, balls = state.balls) {
+  if (state.mode === 'sets') return setTargets(balls, state.sets[seat] ?? []);
+  return targets(balls, state.groups[seat % 2]);
+}
+
+// What a shot means in own sets: { foul, why, win, lose (out), again, respot8 }.
+export function judgeSetShot({ before, events, set, brk }) {
+  const potted = events.pocketed.map((p) => p.id);
+  const scratch = potted.includes(0);
+  const eight = potted.includes(EIGHT);
+  const objects = potted.filter((id) => id !== 0 && id !== EIGHT);
+  const legal = setTargets(before, set);
+  const onEight = legal.length === 1 && legal[0] === EIGHT;
+  let why = null;
+  if (scratch) why = 'scratch';
+  else if (events.first == null) why = 'no ball hit';
+  else if (!brk && !legal.includes(events.first)) why = events.first === EIGHT ? 'hit the 8 first' : 'hit someone else’s ball first';
+  else if (!brk && !potted.length && !events.rail) why = 'no ball hit a cushion';
+  const foul = !!why;
+  if (eight && brk) return { foul, why, win: false, lose: false, again: !foul && objects.length > 0, respot8: true };
+  if (eight) {
+    const win = onEight && !foul;
+    return { foul, why, win, lose: !win, again: false, respot8: !win };
+  }
+  const again = !foul && (brk ? objects.length > 0 : objects.some((id) => set.includes(id)));
+  return { foul, why, win: false, lose: false, again, respot8: false };
+}
+
+// The next seat still in after `seat`.
+export function nextIn(seat, out) {
+  const n = out.length;
+  for (let k = 1; k <= n; k++) {
+    const s = (seat + k) % n;
+    if (!out[s]) return s;
+  }
+  return seat;
+}

@@ -1886,6 +1886,30 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
 .small .pc-ball { width: 11px; height: 11px; font-size: 0; }
 .small .pc-balls { gap: 2px; }
 .small .pc-ball.eight { margin-left: 2px; }
+/* Own sets: a card per player, its top edge in their set's colour. Avatar and name on
+   one line, their balls under them, so five fit across a phone. */
+.pool-card.set {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  align-content: center;
+  column-gap: 7px;
+  row-gap: 5px;
+  padding: 6px 10px;
+}
+.pool-card.set::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--set); }
+.pool-card.set .pc-text { display: contents; }
+.pool-card.set .pc-avatars { grid-column: 1; grid-row: 1; }
+.pool-card.set .pc-names { grid-column: 2; grid-row: 1; }
+.pool-card.set .pc-balls { grid-column: 1 / -1; grid-row: 2; }
+.pool-card.set .pc-player { width: 28px; height: 28px; padding: 2px; }
+.pool-card.set .pc-names em { color: #ff8a80; font-style: normal; font-size: 0.85em; }
+.pool-card.set.out { opacity: 0.55; }
+.small .pool-card.set { column-gap: 5px; row-gap: 4px; padding: 6px 6px 5px; }
+.small .pool-card.set .pc-player { width: 20px; height: 20px; padding: 2px; }
+.small .pool-card.set .pc-initial { font-size: 0.62rem; }
+.small .pool-card.set .pc-player .mic { width: 11px; height: 11px; right: -5px; }
 .small .pool-card.right .pc-ball.eight { margin-left: 0; margin-right: 2px; }
 
 /* The power cue on the left: drag it down (--pull 0 to 1), let go to shoot. */

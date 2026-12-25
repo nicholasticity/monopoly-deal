@@ -205,6 +205,9 @@ export class Viewer {
       // Nothing is hidden at the pool table. The last shot goes along so every browser
       // can replay it.
       return {
+        mode: state.mode,
+        sets: state.sets,
+        out: state.out,
         balls: state.balls,
         groups: state.groups,
         current: state.current,

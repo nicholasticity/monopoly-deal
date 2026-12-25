@@ -4,7 +4,7 @@ import { ACTIONS, buildDeck } from '../game/cards.js';
 import * as R from '../game/rules.js';
 import { buildDeck as playingDeck, SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, setDeckStyle, suitLook, rankName, restyle } from '../render/deck-style.js';
-import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, pickerLevels } from '../game/settings.js';
+import { GAMES, TRICK_GAMES, PLAYING_CARD_GAMES, pickerLevels, POOL_RULES as POOL_GAMES } from '../game/settings.js';
 import { COLORS as DOODLE_COLORS, SIZES as DOODLE_SIZES, DRAW_SECONDS, PICK_SECONDS, doodleOf } from '../doodle/rules.js';
 import { buildDeck as leastCountDeck, ROUND_COUNTS, DEFAULT_ROUNDS, CAUGHT } from '../leastcount/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../poker/rules.js';
@@ -811,7 +811,7 @@ export class Hud {
         // Wordle and Sudoku can be played alone too.
         const players = kind === 'literature' ? '6 or 8 players, two teams'
           : kind === 'wordle' || kind === 'sudoku' ? '1–5 players, up to 8 online' : '2–5 players, up to 8 online';
-        tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2 or 4 players (1 vs 1 or 2 vs 2)' : players));
+        tile.appendChild(el('span', 'tile-meta muted', kind === 'pool' ? '2–5 players: 1 vs 1, 2 vs 2, or own sets' : players));
         tile.addEventListener('click', () => finish(kind));
         return tile;
       };
@@ -901,10 +901,13 @@ export class Hud {
       const pool = this.game === 'pool';
       const literature = this.game === 'literature';
       const sudoku = this.game === 'sudoku';
-      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : pool ? [1, 3] : literature ? [5, 7] : [1, 2, 3, 4];
-      const opponents = pool ? (defaults.poolOpponents === 3 ? 3 : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
-      const oppLabel = (n) => (pool ? (n === 1 ? '1 vs 1' : '2 vs 2') : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
-      const oppTitle = (n) => (!n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool && n === 3 ? ' title="You and a bot partner against two bots"' : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
+      // Pool's own sets: three to five players, each for themselves.
+      const poolRules = defaults.poolRules === 'sets' ? 'sets' : '8ball';
+      const setsOn = pool && poolRules === 'sets';
+      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : setsOn ? [2, 3, 4] : pool ? [1, 3] : literature ? [5, 7] : [1, 2, 3, 4];
+      const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (defaults.poolOpponents === 3 ? 3 : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
+      const oppLabel = (n, sets = setsOn) => (sets ? String(n + 1) : pool ? (n === 1 ? '1 vs 1' : '2 vs 2') : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
+      const oppTitle = (n, sets = setsOn) => (sets ? '' : !n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool && n === 3 ? ' title="You and a bot partner against two bots"' : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');
       const level = LEVELS[defaults.level] ? defaults.level : DEFAULT_LEVEL;
       const body = el('div', 'start');
       body.innerHTML = `
@@ -916,7 +919,9 @@ export class Hud {
         <label>Your name <input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></label>
         <div class="opt-row" id="opt-deck-row"><span>Cards</span><div class="seg" id="opt-deck">${Object.entries(DECK_STYLES).map(([k, d]) => `<button data-v="${k}" class="${k === deckStyle() ? 'on' : ''}">${d.name}</button>`).join('')}</div></div>
         <div class="start-solo">
+          <div class="opt-row" id="opt-pool-row"><span>Game</span><div class="seg" id="opt-pool">${Object.entries(POOL_GAMES).map(([k, r]) => `<button data-v="${k}" class="${k === poolRules ? 'on' : ''}">${r.name}</button>`).join('')}</div></div>
           <div class="opt-row"><span>${pool || literature ? 'Players' : 'Opponents'}</span><div class="seg" id="opt-opp">${counts.map((n) => `<button data-v="${n}" class="${n === opponents ? 'on' : ''}"${oppTitle(n)}>${oppLabel(n)}</button>`).join('')}</div></div>
+          <p class="muted small" id="opt-pool-hint"></p>
           <div class="opt-row" id="opt-scoring-row"><span>Scoring</span><div class="seg" id="opt-scoring">${Object.entries(SCORING).map(([k, s]) => `<button data-v="${k}" class="${k === (SCORING[defaults.scoring] ? defaults.scoring : DEFAULT_SCORING) ? 'on' : ''}" title="${s.hint}">${s.name}</button>`).join('')}</div></div>
           <p class="muted small" id="opt-scoring-hint"></p>
           <div class="opt-row" id="opt-words-row"><span>Words</span><div class="seg" id="opt-words">${WORD_COUNTS.map((n) => `<button data-v="${n}" class="${n === defaults.words ? 'on' : ''}">${n}</button>`).join('')}</div></div>
@@ -948,6 +953,21 @@ export class Hud {
         return () => root.querySelector('.on').dataset.v;
       };
       const opp = seg('#opt-opp');
+      // Pool: 8-ball (1 vs 1 or 2 vs 2), or own sets (3, 4 or 5 players). Changing the
+      // game swaps the player counts, each keeping its last pick.
+      const poolPick = seg('#opt-pool');
+      $b('#opt-pool-row').hidden = !pool;
+      $b('#opt-pool-hint').hidden = !pool;
+      const picked = { '8ball': defaults.poolOpponents === 3 ? 3 : 1, sets: [2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2 };
+      const showPoolHint = () => ($b('#opt-pool-hint').textContent = poolPick() === 'sets' ? 'Everyone gets their own colour of balls. Pot all yours, then the 8.' : 'Solids or stripes, then the 8. Partners take turns in 2 vs 2.');
+      $b('#opt-pool').addEventListener('change', () => {
+        const sets = poolPick() === 'sets';
+        picked[sets ? '8ball' : 'sets'] = Number(opp());
+        const ns = sets ? [2, 3, 4] : [1, 3];
+        $b('#opt-opp').innerHTML = ns.map((n) => `<button data-v="${n}" class="${n === picked[sets ? 'sets' : '8ball'] ? 'on' : ''}"${oppTitle(n, sets)}>${oppLabel(n, sets)}</button>`).join('');
+        showPoolHint();
+      });
+      if (pool) showPoolHint();
       const words = seg('#opt-words');
       $b('#opt-words-row').hidden = this.game !== 'wordle';
       // Sudoku: how hard the puzzle is.
@@ -1005,7 +1025,7 @@ export class Hud {
 
       const finish = (choice) => {
         close();
-        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), rounds: Number(roundsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
+        resolve({ name: nameInput.value.trim(), opponents: Number(opp()), words: Number(words()), scoring: scoring(), level: levelPick(), poolLevel: botsPick(), poolRules: pool ? poolPick() : defaults.poolRules, rounds: Number(roundsPick()), stack: Number(stackPick()), blinds: blindsPick(), code: codeInput.value, ...choice });
       };
       const onlineName = () => {
         const name = nameInput.value.trim();
@@ -1188,7 +1208,15 @@ const POOL_RULES = `
       <p><b>The table:</b> a 7-foot bar table. The cushions stop short of each pocket, so a ball that clips a pocket's corner can rattle out.</p>
       <p><b>Shot clock (online):</b> each shot has a minute. Run out and it's a foul: the other side gets ball in hand (on the break, they break instead). Run out twice in a row and your shots keep passing the same way until you tap I'm back.</p>
       <p class="muted">Each card shows a side’s balls still to pot, greyed out as they drop, then the 8. Online, a ring round the shooter’s avatar runs down their 60 seconds.</p>
-      <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>`;
+      <p class="muted">House rules: no called pockets, and ball in hand anywhere after any foul.</p>
+      <p><b>Own sets (3 to 5 players):</b> pick <b>Own sets</b> under Game. It plays like 8-ball, but everyone is for themselves and has their own <b>set of balls in their own colour</b> (red, blue, yellow, purple, orange): five each with three players, four each with four, three each with five. Your card shows your colour.</p>
+      <ul>
+        <li>Hit one of <b>your own</b> balls first. Pot one of yours and you shoot again. Turns go round the table.</li>
+        <li>Potting someone else’s ball isn’t a foul, but it stays down, and that helps them.</li>
+        <li>Fouls are as in 8-ball, and the next player gets ball in hand.</li>
+        <li>With all your balls down, go for the <b>8</b>: sink it and you win. Sink it too early or with a foul and you’re <b>out</b>: your balls come off the table and the 8 goes back on its spot. The last player left also wins.</li>
+      </ul>
+      <p class="muted">Based on 3-player 8-ball, where the balls are shared out between the players. A real set has fifteen balls, so here the rack makes up an extra ball or two to keep the sets even.</p>`;
 
 const LEASTCOUNT_RULES = `
       <p><b>Goal:</b> the <b>fewest points</b> after the last round (5, 10 or 15 rounds).</p>

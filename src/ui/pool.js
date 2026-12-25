@@ -1,7 +1,7 @@
 // The human side of 8-ball: the table view does the aiming (pool-view.js) and this
 // hands the shot to the engine. Also the status line and the game-over dialog, shared
 // by solo and online play.
-import { ballsLeft } from '../pool/rules.js';
+import { ballsLeft, setLeft } from '../pool/rules.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const nameList = (names) => (names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
@@ -28,6 +28,10 @@ export class PoolHuman {
 
 // What the shooter has to do: their group's balls left, or the 8.
 function task(state, p) {
+  if (state.mode === 'sets') {
+    const left = setLeft(state.balls, state.sets[p.id]);
+    return left ? `your balls, ${left} left` : 'on the 8';
+  }
   const group = state.groups[p.team];
   if (!group) return 'the table is open';
   const left = ballsLeft(state.balls, group);
