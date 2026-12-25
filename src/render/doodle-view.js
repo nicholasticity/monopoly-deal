@@ -146,9 +146,13 @@ export class DoodleView extends TableView {
     this.formEl.prepend(this.input);
     this.sideEl.appendChild(this.formEl);
     // Tapping Guess keeps the box focused, so a phone's keyboard stays up for the next try.
-    go.addEventListener('mousedown', (e) => {
-      if (document.activeElement === this.input) e.preventDefault();
-    });
+    // (An iPhone's Safari can still take the focus off the box on a tap, so the guess puts
+    // it back, see the submit handler.)
+    for (const type of ['pointerdown', 'mousedown']) {
+      go.addEventListener(type, (e) => {
+        if (document.activeElement === this.input) e.preventDefault();
+      });
+    }
     // While a phone's keyboard is up, the table lays itself out in what's left of the
     // screen (see typingBand).
     // On a phone the table moves as soon as you tap the box, before the keyboard is up,
@@ -166,7 +170,14 @@ export class DoodleView extends TableView {
     };
     this.input.addEventListener('focus', tapped);
     this.input.addEventListener('click', tapped);
-    this.input.addEventListener('blur', () => this.refit());
+    this.input.addEventListener('blur', () => {
+      // An iPhone slides the whole page up under its keyboard and can leave it there once
+      // the keyboard has gone, with the table cut off at the top.
+      setTimeout(() => {
+        if (document.activeElement !== this.input && (globalThis.scrollY || document.documentElement.scrollTop)) globalThis.scrollTo(0, 0);
+      }, SETTLE_MS);
+      this.refit();
+    });
     const moved = () => {
       if (document.activeElement !== this.input && !this.geo?.typing) return;
       clearTimeout(this.settleTimer);
@@ -178,7 +189,15 @@ export class DoodleView extends TableView {
     this.clockEl = div('dd-clock hidden', this.panelLayer);
     this.formEl.addEventListener('submit', (e) => {
       e.preventDefault();
+      const typing = this.typingFocus || document.activeElement === this.input;
       this.submitGuess();
+      // Keep the keyboard up for the next try (still inside the tap, so an iPhone allows it).
+      if (typing && this.canType && document.activeElement !== this.input) this.input.focus({ preventScroll: true });
+    });
+    // Whether the box had the focus just before a tap on Guess took it away.
+    go.addEventListener('pointerdown', () => {
+      this.typingFocus = document.activeElement === this.input;
+      setTimeout(() => (this.typingFocus = false), 600);
     });
 
     this.pen = null;
@@ -499,9 +518,17 @@ export class DoodleView extends TableView {
     // opponents (theirs carry little), yours staying full size.
     const pillW = pillWidth(small, W);
     const oppW = portrait && k > 4 ? Math.min(pillW, (W - 2 * gap) / 3) : pillW;
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: oppW });
+    // A phone on its side has little height to spare: every pill, yours too, shares one
+    // row (narrower pills if need be), and the pens go in the column beside the canvas.
+    const band = this.typingBand();
+    if (this.geo && !!band !== !!this.geo.typing) this.glide();
+    const flat = !band && !portrait && small && w > h;
+    const flatW = Math.max(130, Math.min(pillW, (W - k * gap) / (k + 1)));
+    const { bars, bottom: oppBottom } = flat
+      ? pillRows({ k: k + 1, x0, W, top, h: bar, gap, pw: flatW })
+      : pillRows({ k, x0, W, top, h: bar, gap, pw: oppW });
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
-    const meY = oppBottom + gap;
+    const meY = flat ? oppBottom - head : oppBottom + gap;
     const wordH = small ? 34 : 42;
     // The pens: twelve colours, then three sizes, undo and clear. Side by side when there's
     // room on a wide screen; otherwise the colours get their own row (or two).
@@ -511,8 +538,6 @@ export class DoodleView extends TableView {
     const human = !!this.me?.isHuman;
     const formH = small ? 40 : 44;
     const areaTop = meY + head + gap;
-    const band = this.typingBand();
-    if (this.geo && !!band !== !!this.geo.typing) this.glide();
 
     let paper;
     let side;
@@ -520,24 +545,45 @@ export class DoodleView extends TableView {
     let me;
     let clockBox = null;
     let typingWord = null;
-    const wide = !band && !portrait && w >= 760;
+    // Wide screens put the guesses in a column beside the canvas.
+    const wide = !band && !portrait && !flat && w >= 760;
     const rowsFor = (width) => (!portrait && colorsW + 12 + pensW <= width ? 1 : Math.ceil(colorsW / Math.max(1, width)) + 1);
     const toolsH = (rows) => rows * btn + (rows - 1) * 5 + 8;
     if (band) {
       ({ paper, side, clockBox, word: typingWord } = this.fitTyping(band, x0, W, gap, wordH, formH));
       tools = { x: x0, y: side.y, w: W, h: 0 };
       me = mePill(x0, W, meY, pillW, head);
-    } else if (wide) {
-      const sideW = clamp(W * 0.28, 220, 320);
+    } else if (flat) {
+      // Canvas on the left, as tall as the screen allows; beside it the pens (while you
+      // draw), the guesses and your box.
+      const sideW = clamp(W * 0.34, 180, 300);
       const areaW = W - sideW - gap;
-      const room = bottom - areaTop - wordH - gap - toolsH(rowsFor(areaW)) - gap;
-      const pw = Math.max(160, Math.min(areaW, (room * WIDTH) / HEIGHT));
+      const pw = Math.max(120, Math.min(areaW, ((bottom - areaTop - wordH - gap) * WIDTH) / HEIGHT));
+      const ph = (pw * HEIGHT) / WIDTH;
+      const total = pw + gap + sideW;
+      const px = x0 + (W - total) / 2;
+      paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
+      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(120, bottom - areaTop) };
+      tools = { x: side.x, y: areaTop, w: sideW, h: toolsH(rowsFor(sideW)) };
+      me = bars.shift();
+    } else if (wide) {
+      const sideW = clamp(W * 0.28, small ? 180 : 220, 320);
+      const areaW = W - sideW - gap;
+      // The pens under the canvas take one row or more, by how wide the canvas comes out:
+      // size it for the rows it will have, so they and the column end on screen.
+      const sized = (rows) => Math.max(120, Math.min(areaW, ((bottom - areaTop - wordH - gap - toolsH(rows) - gap) * WIDTH) / HEIGHT));
+      let rows = rowsFor(areaW);
+      let pw = sized(rows);
+      for (let i = 0; i < 3 && rowsFor(pw) > rows; i++) {
+        rows = rowsFor(pw);
+        pw = sized(rows);
+      }
       const ph = (pw * HEIGHT) / WIDTH;
       const total = pw + gap + sideW;
       const px = x0 + (W - total) / 2;
       paper = { x: px, y: areaTop + wordH + gap, w: pw, h: ph };
       tools = { x: px, y: paper.y + ph + gap, w: pw, h: toolsH(rowsFor(pw)) };
-      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.max(160, tools.y + tools.h - areaTop) };
+      side = { x: px + pw + gap, y: areaTop, w: sideW, h: Math.min(bottom - areaTop, Math.max(160, tools.y + tools.h - areaTop)) };
       me = mePill(px, total, meY, pillW, head);
     } else {
       // Under the canvas: the status line (on tall screens it sits here, in a band of its
@@ -560,10 +606,10 @@ export class DoodleView extends TableView {
     const word = typingWord ?? { x: paper.x, y: areaTop, w: paper.w, h: wordH };
     // The HUD puts the status line just above `hand`: on tall screens, between the canvas
     // and the guesses (hidden while you type).
-    const handTop = band ? band.y1 : wide ? bottom : side.y;
+    const handTop = band ? band.y1 : wide || flat ? bottom : side.y;
     const hand = { x0, x1: x0 + W, top: handTop, h: h - handTop, cw: 0, visible: h - handTop };
     const spot = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, wide, typing: !!band, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
+    this.geo = { portrait, wide, flat, typing: !!band, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
     document.body.classList.toggle('dd-typing', !!band);
     this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
@@ -738,6 +784,7 @@ export class DoodleView extends TableView {
     const g = { ...this.geo.sideBox };
     // On tall screens the pens take the top of the space under the canvas.
     if (!this.geo.wide && !this.geo.typing && this.canDraw) {
+      // (Beside the canvas on a phone on its side.)
       const t = this.geo.tools.h + 8;
       g.y += t;
       g.h -= t;
