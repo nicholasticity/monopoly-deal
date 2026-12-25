@@ -222,7 +222,8 @@ export class WordleView extends TableView {
     // Centred in its room, but kept close under your bar.
     const by = boardTop + Math.max(0, Math.min((room - bh) / 2, 24));
     const board = { x: x0 + (W - bw) / 2, y: by, w: bw, h: bh, tile: T, gap: tg };
-    const meW = Math.min(W, Math.max(bw, 340));
+    // Your pill as wide as the row of opponents' pills above it on phones, so they match.
+    const meW = portrait ? W : Math.min(W, Math.max(bw, 340));
     const me = { x: x0 + (W - meW) / 2, y: by - gap - head, w: meW, h: head };
 
     // The status row (tall screens) sits just above the keyboard.
