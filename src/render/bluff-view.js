@@ -197,9 +197,9 @@ export class BluffView extends TrickView {
     this.bluffBtn.classList.toggle('hidden', !doubt);
     if (!lay && !doubt) return;
     const bar = this.geo.panels[0];
-    const { span } = this.geo;
+    const { actionSpan: row } = this.geo;
     const h = 40;
-    setBox(this.actionsEl, { x: span.x, y: bar.y - h - 6, w: span.w, h });
+    setBox(this.actionsEl, { x: row.x, y: bar.y - h - 6, w: row.w, h });
     const n = this.picked.size;
     const hint = doubt ? 'Was that really the rank they called?' : !n ? 'Tap 1 to 4 cards, then Play' : n === 1 ? '1 card selected' : `${n} cards selected`;
     if (this.hintEl.textContent !== hint) this.hintEl.textContent = hint;

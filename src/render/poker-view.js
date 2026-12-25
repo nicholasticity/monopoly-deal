@@ -219,8 +219,8 @@ export class PokerView extends TrickView {
     const deck = { x: deckX, y: board.y, w: deckW };
     // The betting buttons keep the room they had (the full width on phones).
     const spanW = portrait ? W : Math.min(W, 560);
-    const span = { x: (w - spanW) / 2, w: spanW };
-    this.geo = { portrait, small, head, inner: small ? 6 : 10, panels, span, hand, board, actionH, actionTop, deck, discard: deck, dock: h - panels[0].y };
+    const actionSpan = { x: (w - spanW) / 2, w: spanW };
+    this.geo = { portrait, small, head, inner: small ? 6 : 10, panels, actionSpan, hand, board, actionH, actionTop, deck, discard: deck, dock: h - panels[0].y };
     this.layoutKey = `poker:${portrait ? 'tall' : 'wide'}:${n}:${small}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${this.geo.inner}px`);
@@ -460,7 +460,7 @@ export class PokerView extends TrickView {
     const potH = this.geo.small ? 32 : 38;
     setBox(this.potEl, { x: board.x - potW / 2, y: board.y - ch / 2 - potH - 2, w: potW, h: potH });
 
-    const bar = this.geo.span;
+    const bar = this.geo.actionSpan;
     const result = settled && state.result?.text ? restyle(state.result.text) : '';
     if (this.holding && state.phase !== 'showdown') {
       this.holding = false;

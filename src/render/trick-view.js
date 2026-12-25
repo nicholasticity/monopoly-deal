@@ -144,8 +144,8 @@ export class TrickView extends TableView {
     const dock = h - panels[0].y;
     // Prompts and buttons over your pill keep the room they had (the full width on phones).
     const spanW = portrait ? W : Math.min(W, 560);
-    const span = { x: (w - spanW) / 2, w: spanW };
-    this.geo = { portrait, head, side: 0, lead: head, inner, panels, span, deck, discard: deck, hand, trick, dock };
+    const actionSpan = { x: (w - spanW) / 2, w: spanW };
+    this.geo = { portrait, head, side: 0, lead: head, inner, panels, actionSpan, deck, discard: deck, hand, trick, dock };
     this.layoutKey = `tricks:${portrait ? 'tall' : 'wide'}:${n}:${rows}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
