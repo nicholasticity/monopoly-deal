@@ -260,12 +260,18 @@ export class DiceView extends TableView {
     const visible = reveal || (i === this.seat && p.isHuman);
     const shown = visible && p.dice.length === p.count ? p.dice : [];
     const out = [];
+    const counts = (f) => reveal && countFace([f], state.bid.face, state.wild);
+    // The die about to go: one of the loser's that doesn't count, so the count stays plain.
+    let lost = -1;
+    if (reveal && state.loser === i) {
+      lost = p.count - 1;
+      for (let j = shown.length - 1; j >= 0; j--) if (!counts(shown[j])) { lost = j; break; }
+    }
     for (let j = 0; j < p.count; j++) {
       const face = shown[j] ?? 0;
       let cls = face ? '' : 'cup';
-      if (reveal && face) cls = countFace([face], state.bid.face, state.wild) ? 'hit' : 'miss';
-      // The die about to go: the last of the loser's.
-      if (reveal && state.loser === i && j === p.count - 1) cls += ' lost';
+      if (reveal && face) cls = counts(face) ? 'hit' : 'miss';
+      if (j === lost) cls += ' lost';
       out.push(dieHTML(face, cls.trim()));
     }
     return out.join('');

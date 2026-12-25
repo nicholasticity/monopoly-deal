@@ -144,8 +144,10 @@ export class DiceGame {
       state.bids.push(state.bid);
       p.bid = state.bid;
       this.log(`${p.name} ${verb(p, 'bids', 'bid')} ${R.bidText(state.bid)}.`, 'action');
-      await this.sync(450);
+      // The turn shows as passed on while the bid settles.
       p = this.nextLive(p.id);
+      state.current = p.id;
+      await this.sync(450);
     }
   }
 

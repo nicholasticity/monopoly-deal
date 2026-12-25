@@ -2517,7 +2517,7 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   position: absolute;
   inset: -3px;
   border-radius: inherit;
-  background: linear-gradient(45deg, transparent 44%, #ff4d5e 44%, #ff4d5e 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, #ff4d5e 44%, #ff4d5e 56%, transparent 56%);
+  background: linear-gradient(45deg, transparent 47%, rgba(255, 77, 94, 0.85) 47%, rgba(255, 77, 94, 0.85) 53%, transparent 53%), linear-gradient(-45deg, transparent 47%, rgba(255, 77, 94, 0.85) 47%, rgba(255, 77, 94, 0.85) 53%, transparent 53%);
   box-shadow: 0 0 0 2px #ff4d5e;
   animation: die-lost 0.5s var(--spring);
 }
@@ -2533,7 +2533,8 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 
 /* Pills: the dice left, and the player's bid this round (gold on the bid to beat). */
 .board.liarsdice .chip { gap: 5px; }
-.board.liarsdice .chip .die.mini { --d: 0.95em; }
+.board.liarsdice .chip .die.mini { --d: 1.25em; padding: 0.14em; }
+.board.liarsdice .chip .die.mini .pip { width: 86%; height: 86%; }
 .board.liarsdice .chip .die.cup { --c: #b98b5e; }
 .chip.dbid-chip { padding: 0 7px; }
 .chip.dbid-chip.top { background: rgba(255, 215, 94, 0.2); color: var(--gold); box-shadow: inset 0 0 0 1px rgba(255, 215, 94, 0.45); }
@@ -2567,7 +2568,9 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .db-sub b { color: rgba(255, 255, 255, 0.9); }
 .db-history { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; max-width: 100%; }
 .db-history:empty { display: none; }
-.db-past { display: inline-flex; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 2px 0 0 var(--c); font-size: 0.78rem; color: rgba(255, 255, 255, 0.75); }
+.db-past { display: inline-flex; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, 0.32); box-shadow: inset 2px 0 0 var(--c); font-size: 0.82rem; color: rgba(255, 255, 255, 0.8); }
+.db-past .die.mini { --d: 1.45em; padding: 0.15em; }
+.db-past .die.mini .pip, .dbid-chip .die.mini .pip { width: 88%; height: 88%; }
 .dice-board.compact { gap: 3px; }
 .dice-board.compact .db-big { font-size: clamp(2rem, 7vh, 2.8rem); }
 .dice-board.compact .db-label { font-size: 0.84rem; }
