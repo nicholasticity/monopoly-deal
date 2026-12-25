@@ -202,7 +202,7 @@ export class SudokuView extends TableView {
     const pad = small ? 8 : 14;
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
-    const head = small ? 24 : 28;
+    const head = small ? 30 : 36;
     // Every pill the same height: opponents' fill up as they fill their grids.
     const bar = head;
     const bottomGap = small ? 8 : 14;
