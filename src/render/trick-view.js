@@ -100,7 +100,7 @@ export class TrickView extends TableView {
     const pad = small ? 8 : 14;
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
-    const head = small ? 30 : 36;
+    const head = small ? 24 : 28;
 
     // The tray is sized for a full hand, so it stays put as the hand shrinks.
     const size = state?.handSize ?? 13;

@@ -191,7 +191,7 @@ export class WordleView extends TableView {
     const pad = small ? 8 : 14;
     const gap = small ? 8 : 12;
     const inner = small ? 6 : 10;
-    const head = small ? 30 : 36;
+    const head = small ? 24 : 28;
     // Every pill the same height: opponents' show their latest guess as a row of squares.
     const bar = head;
     const bottomGap = small ? 8 : 14;

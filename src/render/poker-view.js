@@ -168,7 +168,7 @@ export class PokerView extends TrickView {
     const small = w < 700 || h < 540;
     const pad = small ? 8 : 14;
     const gap = small ? 6 : 10;
-    const head = small ? 30 : 36;
+    const head = small ? 24 : 28;
     const actionH = small || portrait ? 76 : 74;
 
     const hw = portrait ? Math.min((0.15 * h) / RATIO, w * 0.2, 92) : Math.min((0.18 * h) / RATIO, w * 0.11, 116);
