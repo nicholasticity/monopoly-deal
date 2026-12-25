@@ -274,7 +274,7 @@ export class TableView {
     // growing) only nudge cards, which keep gliding.
     const snap = w !== this.size?.w || h !== this.size?.h;
     this.size = { w, h };
-    this.inset = this.insets();
+    this.inset = this.relative(this.insets());
     this.fit();
     // The HUD keeps the status row and menus clear of the hand (of the table on show).
     // Docked prompts sit above geo.dock, if the table has one (it can keep your panel clear).
@@ -285,6 +285,18 @@ export class TableView {
     }
     if (snap) this.snap(() => this.layout());
     else this.layout();
+  }
+
+  // The HUD measures itself on screen; the table needs it in its own pixels. They're
+  // the same unless the page has been moved: an iPhone slides the whole page up under
+  // its keyboard and back, and a layout made meanwhile would put everything that far off.
+  relative(ins) {
+    const r = this.container.getBoundingClientRect?.();
+    const dx = r?.left || 0;
+    const dy = r?.top || 0;
+    if (!dx && !dy) return ins;
+    const spot = (s) => s && { ...s, x: s.x - dx, y: s.y - dy };
+    return { ...ins, top: ins.top - dy, piles: ins.piles && { deck: spot(ins.piles.deck), discard: spot(ins.piles.discard) } };
   }
 
   // Runs a layout with transitions off, so cards jump straight to their spots.

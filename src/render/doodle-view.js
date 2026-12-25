@@ -28,6 +28,8 @@ const GLIDE_MS = 280;
 // more than most take, so the box starts out above it and the page needn't slide.
 const KEYBOARD_GUESS = { tall: 0.5, wide: 0.6 };
 const TOUCH = globalThis.matchMedia?.('(pointer: coarse)');
+// How long after you stop typing the table keeps following the page as it moves (ms).
+const AFTER_MS = 1200;
 // Where the keyboard's height on this screen is kept between visits.
 const KEYBOARD_KEY = 'md-keyboard';
 
@@ -171,15 +173,21 @@ export class DoodleView extends TableView {
     this.input.addEventListener('focus', tapped);
     this.input.addEventListener('click', tapped);
     this.input.addEventListener('blur', () => {
+      this.blurAt = Date.now();
       // An iPhone slides the whole page up under its keyboard and can leave it there once
       // the keyboard has gone, with the table cut off at the top.
       setTimeout(() => {
         if (document.activeElement !== this.input && (globalThis.scrollY || document.documentElement.scrollTop)) globalThis.scrollTo(0, 0);
+        this.refit();
       }, SETTLE_MS);
+      // Once more when the keyboard is surely gone, in case the page moved back late.
+      setTimeout(() => document.activeElement !== this.input && this.refit(), AFTER_MS);
       this.refit();
     });
     const moved = () => {
-      if (document.activeElement !== this.input && !this.geo?.typing) return;
+      // While you type, and for a little while after: an iPhone takes a moment to slide
+      // the page back once its keyboard has gone, and the table follows it.
+      if (document.activeElement !== this.input && !this.geo?.typing && Date.now() - (this.blurAt ?? 0) > AFTER_MS) return;
       clearTimeout(this.settleTimer);
       this.settleTimer = setTimeout(() => this.refit(), SETTLE_MS);
     };
@@ -251,6 +259,9 @@ export class DoodleView extends TableView {
         document.body.classList.remove('dd-typing');
         return;
       }
+      // An iPhone can scroll the table itself to show the box it's typing in; the table
+      // places the box itself, so put it back.
+      for (const el of [this.container, this.root, this.panelLayer]) if (el?.scrollTop || el?.scrollLeft) el.scrollTop = el.scrollLeft = 0;
       this.resize();
     });
   }
