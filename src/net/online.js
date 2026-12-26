@@ -26,6 +26,9 @@ import * as BingoUI from '../ui/bingo.js';
 import * as WordleUI from '../ui/wordle.js';
 import { ChatPanel } from '../ui/chat.js';
 import { Lobby } from '../ui/lobby.js';
+import { openFaceBuilder } from '../ui/face-builder.js';
+import { setSeatFaces, myFace, myFaceKey, saveMyFace } from '../render/face.js';
+import { faceKey } from '../game/faces.js';
 import { cueLog, sound } from '../ui/sound.js';
 import { VoiceChat, voiceSupported, CALL_SOUND_CLOSE_MS } from './voice.js';
 import { RoomMusic } from './music.js';
@@ -113,6 +116,12 @@ export class OnlineSession {
       rules: () => this.hud.showRules(),
       voice: (anchor) => this.voiceButton(anchor),
       music: () => this.music.toggle(),
+      face: async () => {
+        const f = await openFaceBuilder(myFace());
+        if (!f) return;
+        saveMyFace(f);
+        this.send('face', { face: faceKey(f) });
+      },
     });
     this.voice = new VoiceChat((type, data) => this.send(type, data));
     this.voice.onChange = () => this.showVoice();
@@ -163,8 +172,9 @@ export class OnlineSession {
 
   join() {
     const id = clientId();
-    if (this.code) this.send('join', { code: this.code, name: this.name, clientId: id });
-    else this.send('create', { name: this.name, clientId: id, game: this.kind });
+    const face = myFaceKey();
+    if (this.code) this.send('join', { code: this.code, name: this.name, face, clientId: id });
+    else this.send('create', { name: this.name, face, clientId: id, game: this.kind });
   }
 
   get me() {
@@ -334,6 +344,7 @@ export class OnlineSession {
       this.seat = msg.you;
       this.setKind(msg.kind);
       const Mirror = TRICK_GAMES.has(this.kind) ? TrickMirror : ({ bingo: BingoMirror, wordle: WordleMirror, pool: PoolMirror, sudoku: SudokuMirror, leastcount: LeastCountMirror, poker: PokerMirror, bluff: BluffMirror, literature: LiteratureMirror, doodle: DoodleMirror }[this.kind] ?? MirrorGame);
+      setSeatFaces(msg.seats);
       this.mirror = new Mirror(msg.seats, msg.you, this.kind);
       this.needsAttach = true;
       this.waiting = null;

@@ -54,6 +54,7 @@ import { DEFAULT_SCORING } from './judgement/rules.js';
 import { JUDGEMENT_BACK } from './render/textures.js';
 import { DEFAULT_WORDS } from './wordle/rules.js';
 import * as R from './game/rules.js';
+import { setSeatFaces, myFace } from './render/face.js';
 import { BOT_NAMES, GAMES, DEFAULT_GAME, TRICK_GAMES, botDelay, paceFor } from './game/settings.js';
 import { OnlineSession, setRoomInURL } from './net/online.js';
 import { cueMoves, cueLog, cueTricks, cuePoker, sound } from './ui/sound.js';
@@ -251,6 +252,8 @@ function newGame(opts) {
   human = new Human(hud, view);
   const players = [{ name: opts.name || 'You', isHuman: true, controller: human }];
   for (let i = 0; i < opts.opponents; i++) players.push({ name: BOT_NAMES[i], controller: new Bot({ delay: botDelay(kind), ...(kind === 'pool' && { level: opts.poolLevel }) }) });
+  // Your face and the bots' set the seat colours before the table is drawn.
+  setSeatFaces(players.map((p) => ({ name: p.name, face: p.isHuman ? myFace() : null })));
   // Wordle on your own has no clock: a word lasts until you get it or run out of guesses.
   const untimed = kind === 'wordle' && !opts.opponents;
   game = new Engine({ players, view, words: opts.words, scoring: opts.scoring, level: opts.level, rounds: opts.rounds, laps: opts.laps, stack: opts.stack, blinds: opts.blinds, poolRules: opts.poolRules, ...(untimed && { roundMs: 0 }) });

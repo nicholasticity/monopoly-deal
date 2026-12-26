@@ -8,6 +8,8 @@ import { LAP_COUNTS } from '../doodle/rules.js';
 import { STACKS, BLINDS, blindsKey } from '../poker/rules.js';
 import { icon, iconLabel } from './icons.js';
 import { morph } from './motion.js';
+import { FACE_COLOURS, parseFace, botFace, seatColours } from '../game/faces.js';
+import { faceSVG } from '../render/face.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -318,10 +320,22 @@ export class Lobby {
     this.rows.clear();
     // Who'd sit out: past the table's size, or (pool with three) past two.
     const seats = room.seats ?? room.max;
+    const colours = seatColours(seated.map((m) => parseFace(m.face) ?? botFace(m.name)));
     seated.forEach((m, i) => {
       const row = el('div', `seat${m.id === you ? ' me' : ''}${i >= seats ? ' bench' : ''}`);
-      const icon = m.kind === 'bot' ? '🤖' : m.id === room.hostId ? '👑' : '🙂';
-      row.appendChild(el('span', 'seat-icon', icon));
+      // Their character, in the colour they'd have at the table. Yours opens the builder.
+      const f = parseFace(m.face) ?? botFace(m.name);
+      const face = el(m.id === you ? 'button' : 'span', `seat-face${m.id === you ? ' mine' : ''}`);
+      face.style.setProperty('--c', colours[i] ?? FACE_COLOURS[f.c]);
+      face.innerHTML = faceSVG(f);
+      if (m.id === you) {
+        face.type = 'button';
+        face.title = 'Change your character';
+        face.setAttribute('aria-label', 'Change your character');
+        face.insertAdjacentHTML('beforeend', `<i class="face-edit">${icon('edit')}</i>`);
+        face.addEventListener('click', () => this.actions.face());
+      }
+      row.appendChild(face);
       const name = el('span', 'seat-name', m.name);
       row.appendChild(name);
       if (m.voice) {

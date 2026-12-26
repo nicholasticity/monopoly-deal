@@ -2846,3 +2846,64 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 @media (max-width: 640px) {
   #preview:not(.low) { top: 66px; }
 }
+
+/* ---------- characters: the faces players build ---------- */
+/* A face is ink drawn over the avatar's disc, which keeps its seat colour (--c). */
+svg.face { display: block; width: 100%; height: 100%; pointer-events: none; }
+.avatar:has(> svg.face) { position: relative; }
+.face-disc, .seat-face {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--s, 32px);
+  height: var(--s, 32px);
+  border-radius: 50%;
+  background: var(--c);
+  background: radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--c) 55%, #fff) 0%, var(--c) 52%, color-mix(in srgb, var(--c) 72%, #000) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+.face-edit {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #18201c;
+  color: var(--gold);
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.5);
+}
+.face-edit svg.i { width: 10px; height: 10px; stroke-width: 2.6; }
+
+/* The start screen: your face beside your name. */
+.start .name-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.start .name-box { display: flex; align-items: center; gap: 8px; }
+.start .name-box input { width: 152px; }
+.face-btn { position: relative; width: 40px; height: 40px; padding: 0; border-radius: 50%; background: none; box-shadow: none; flex: none; }
+.face-btn:hover { background: none; }
+.face-btn .face-disc { width: 100%; height: 100%; }
+@media (max-width: 600px) {
+  .start .name-box input { width: min(152px, 40vw); }
+}
+
+/* The lobby: each player's face; yours is a button that opens the builder. */
+.seat .seat-face { --s: 30px; margin-left: 0; padding: 0; }
+.seat button.seat-face { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 3px rgba(0, 0, 0, 0.45); }
+.seat button.seat-face:hover { filter: brightness(1.08); }
+
+/* The builder. */
+.face-modal { width: min(400px, 94vw); padding: 18px 16px 16px; }
+.face-modal h2 { margin: 0 0 10px; text-align: center; }
+.face-preview { display: flex; align-items: center; justify-content: center; gap: 22px; margin-bottom: 12px; }
+.face-sizes { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.face-sizes > div { display: flex; align-items: center; gap: 10px; }
+.face-row { margin-top: 10px; }
+.face-row-label { font-size: 0.8rem; font-weight: 700; color: var(--muted); margin: 0 0 6px 2px; text-align: left; }
+.face-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 5px; }
+.face-opt { aspect-ratio: 1; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); display: grid; }
+.face-opt .face-disc { width: 100%; height: 100%; box-shadow: none; }
+.face-opt.on { background: rgba(255, 215, 94, 0.18); box-shadow: inset 0 0 0 2px var(--gold); }
+.face-modal .confirm-row { margin-top: 16px; }
+.face-layer.leaving { animation: fade-out 0.2s ease-in forwards; }
