@@ -712,7 +712,7 @@ export class DoodleView extends TableView {
     panel.el.classList.toggle('got', state.drawer !== p.id && p.guessed && (live || reveal));
     // Narrow pills (three to a row on phones) get the marks
     // without their words, so the name keeps its room.
-    const tight = r.w < 150;
+    const tight = r.w < 150 && !r.dot;
     // The drawer's pill is already lit up, so it needs no "Drawing" mark as well.
     const how = state.drawer !== p.id && p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
