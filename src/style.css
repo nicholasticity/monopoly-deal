@@ -2849,8 +2849,8 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 
 /* ---------- characters: the faces players build ---------- */
 /* A face is ink drawn over the avatar's disc, which keeps its seat colour (--c). */
-svg.face { display: block; width: 100%; height: 100%; pointer-events: none; }
-.avatar:has(> svg.face) { position: relative; }
+svg.pface { display: block; width: 100%; height: 100%; pointer-events: none; }
+.avatar:has(> svg.pface) { position: relative; }
 .face-disc, .seat-face {
   position: relative;
   display: inline-grid;

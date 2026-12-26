@@ -55,7 +55,7 @@ export function faceSVG(face) {
   const f = typeof face === 'string' ? parseFace(face) : face;
   if (!f) return '';
   // Eyes and mouth a touch larger than drawn, round the middle of the face, so they hold up small.
-  return `<svg class="face" viewBox="0 0 32 32" aria-hidden="true">${HAT_ART[f.h]()}<g transform="translate(16 19) scale(1.1) translate(-16 -19)">${EYE_ART[f.e]()}${MOUTH_ART[f.m]()}</g></svg>`;
+  return `<svg class="pface" viewBox="0 0 32 32" aria-hidden="true">${HAT_ART[f.h]()}<g transform="translate(16 19) scale(1.1) translate(-16 -19)">${EYE_ART[f.e]()}${MOUTH_ART[f.m]()}</g></svg>`;
 }
 
 // ---------- your own face ----------
