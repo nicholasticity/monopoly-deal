@@ -265,11 +265,6 @@ export class SudokuView extends TableView {
     this.root.classList.toggle('slim', !!slim);
   }
 
-  // The list from the slim bar: whoever's solved it, then most cells filled.
-  scoreOf(p) {
-    return p.solved ? CELLS + 1 : p.filled;
-  }
-
   // ---------- layout ----------
 
   layout() {
