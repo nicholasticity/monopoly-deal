@@ -2,6 +2,7 @@
 // out where each card belongs from the game state; CSS transitions glide it there.
 import { cardImageURL, loadCardImage, isFlipped } from './textures.js';
 import * as R from '../game/rules.js';
+import { openScoreboard, closeScoreboard } from './pill.js';
 
 // Card elements are this size (px) and scaled to wherever they sit.
 const W0 = 200;
@@ -161,6 +162,33 @@ export class TableView {
       const armed = Date.now() - this.touchAt > 800 || this.armed;
       if (obj?.zone) this.handlers.click(obj.card, obj.zone, e.clientX, e.clientY, armed);
     });
+    // Games with one row of pills (.strip): a tap on any pill opens the scoreboard.
+    // Literature's pills pick who to ask while you're asking, so not then.
+    this.root.addEventListener('click', (e) => {
+      if (!this.game || !this.root.classList.contains('strip') || this.root.classList.contains('asking')) return;
+      const from = e.target.closest('.seat-panel, .slim-bar');
+      if (from) openScoreboard(this, from);
+    });
+    // The slim bar opens with a pull down too (its touch-action keeps the browser from
+    // scrolling or reloading the page instead).
+    this.root.addEventListener('pointerdown', (e) => {
+      const from = this.game && this.root.classList.contains('slim') && e.target.closest('.slim-bar, .seat-panel.dot');
+      if (!from) return;
+      const { pointerId: id, clientY: y0 } = e;
+      const end = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', end);
+        removeEventListener('pointercancel', end);
+      };
+      const move = (ev) => {
+        if (ev.pointerId !== id || ev.clientY - y0 < 14) return;
+        end();
+        openScoreboard(this, from);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', end);
+      addEventListener('pointercancel', end);
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
@@ -184,6 +212,9 @@ export class TableView {
 
   // Empties the table once a game is over or left, so it doesn't look like it could go on.
   detach() {
+    closeScoreboard();
+    this.slimEl?.classList.add('hidden');
+    this.root.classList.remove('slim');
     this.clear();
     this.game = null;
     for (const p of this.panels) p.el.remove();

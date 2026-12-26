@@ -6,7 +6,7 @@
 // 'submit' handler (the human controller), which says whether it took it; the engine's
 // answer (in, or a mistake) comes back in the state. Pencil notes stay in this browser.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, markPresence } from './pill.js';
 import { CELLS, PEERS, MAX_MISTAKES, rowOf, colOf, boxOf } from '../sudoku/rules.js';
 import { clock } from '../sudoku/engine.js';
 
@@ -190,7 +190,7 @@ export class SudokuView extends TableView {
 
   // ---------- geometry ----------
 
-  // Opponents' bars across the top (two to a row on tall screens), then your bar over
+  // Opponents' bars in one row across the top, then your bar over
   // your grid. The number pad goes under the grid on tall screens (one row of numbers)
   // and beside it on wide ones (three rows), whichever leaves the grid bigger.
   fit() {
@@ -214,7 +214,7 @@ export class SudokuView extends TableView {
     // One width for every pill, yours included: a little wider here, for the counts and
     // the tiny grid.
     const pillW = Math.min(small ? (W - gap) / 2 : W, pillWidth(small, W) + 26);
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k, x0, W, top, small, gap });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
     const below = portrait ? ins.bottom + 4 : 0;
@@ -250,7 +250,7 @@ export class SudokuView extends TableView {
 
     const hand = beside ? { x0, x1: x0 + W, top: h - bottomGap, h: bottomGap, cw: 0, visible: bottomGap } : { x0, x1: x0 + W, top: padBox.y, h: h - padBox.y, cw: 0, visible: h - padBox.y };
     const discard = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, board, pad: padBox, beside, dock: h - me.y, deck: discard, discard };
+    this.geo = { portrait, head, bar, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, board, pad: padBox, beside, dock: h - me.y, deck: discard, discard };
     this.layoutKey = `sudoku:${beside ? 'side' : 'under'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
@@ -261,6 +261,8 @@ export class SudokuView extends TableView {
     this.root.style.setProperty('--smini', `${Math.max(2, Math.floor((bar - 10 - 8) / 9))}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
   }
 
   // ---------- layout ----------
@@ -278,6 +280,7 @@ export class SudokuView extends TableView {
       this.puzzleKey = key;
     }
     this.settle(state);
+    placeSlim(this, this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutBoard(state);
     this.layoutPad(state);
@@ -334,13 +337,16 @@ export class SudokuView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('sbar', !mine);
+    panel.el.classList.toggle('dot', !!r.dot);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
+    panel.el.classList.toggle('got', !!p.solved);
+    panel.el.classList.toggle('done', !p.solved && !!p.done);
     const status = p.solved ? '<span class="chip got">✓ Done</span>' : p.done ? '<span class="chip out">✗ Out</span>' : '';
     // Same count as everyone else (cells filled of the cells that started empty). Yours
     // is on your own pill and updates whenever the state does.
     const progress = state.phase !== 'setup' && !p.solved
-      ? `<span class="chip sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
+      ? `<span class="chip key sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
       : '';
     const limit = state.limited ? `/${MAX_MISTAKES}` : '';
     const mistakes = state.phase === 'setup' ? '' : `<span class="chip smiss${p.mistakes ? ' some' : ''}" title="Mistakes">✕ ${p.mistakes}${mine ? limit : ''}</span>`;

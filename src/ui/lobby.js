@@ -222,12 +222,11 @@ export class Lobby {
       this.poolSeg.appendChild(b);
     }
     this.poolRow.append(el('span', null, 'Game'), this.poolSeg);
-    this.poolHint = el('p', 'muted small pool-hint', '');
     this.litHint = el('p', 'muted small pool-hint', 'Literature is six players, two teams of three, or eight as four against four. Empty seats fill with bots.');
     this.startBtn = el('button', 'primary big', 'Start game');
     this.startBtn.addEventListener('click', () => this.actions.start());
     this.waitEl = el('p', 'muted waiting-host');
-    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.lapsRow, this.stackRow, this.blindsRow, this.poolRow, this.poolHint, this.litHint, this.startBtn, this.waitEl);
+    left.append(this.countEl, this.listEl, gameRow, this.wordsRow, this.scoringRow, this.scoringHint, this.levelRow, this.roundsRow, this.lapsRow, this.stackRow, this.blindsRow, this.poolRow, this.litHint, this.startBtn, this.waitEl);
 
     const right = el('div', 'lobby-right');
     right.appendChild(el('div', 'section-title', 'Chat'));
@@ -358,10 +357,7 @@ export class Lobby {
     }
     const wordle = room.game === 'wordle';
     this.wordsRow.style.display = wordle ? '' : 'none';
-    this.poolHint.style.display = this.poolRow.style.display = room.game === 'pool' ? '' : 'none';
-    this.poolHint.textContent = room.poolRules === 'sets'
-      ? 'Own sets: three to five players, each with their own colour of balls. The first to pot all theirs wins. With two, it’s 8-ball. Anyone else watches.'
-      : 'Everyone plays, as two teams: even, or one player apart (2 vs 1, 3 vs 2). Teams take turns, teammates in turn.';
+    this.poolRow.style.display = room.game === 'pool' ? '' : 'none';
     this.litHint.style.display = room.game === 'literature' ? '' : 'none';
     const judgement = room.game === 'judgement';
     this.scoringRow.style.display = this.scoringHint.style.display = judgement ? '' : 'none';

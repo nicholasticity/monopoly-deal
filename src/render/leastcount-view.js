@@ -175,7 +175,7 @@ export class LeastCountView extends TrickView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const dealer = state.dealer === i && state.phase !== 'over' ? '<span class="den-pill" title="Deals this round">Dealer</span>' : '';
     const open = OPEN.has(state.phase);
     const called = state.caller === i && open ? `<span class="den-pill lc-called${state.caught ? ' caught' : ''}">${state.caught ? 'Caught' : 'Show'}</span>` : '';
@@ -183,7 +183,7 @@ export class LeastCountView extends TrickView {
     const worth = open && p.total != null ? p.total : mine && p.isHuman && state.phase === 'turn' ? handTotal(p.hand, state.wild) : null;
     const worthChip = worth == null ? '' : `<span class="chip lc-worth" title="What the hand is worth">= ${worth}</span>`;
     const count = mine && p.isHuman ? '' : `<span class="chip" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
-    const html = pillHead(p, { mine, extra: `${dealer}${called}`, chips: `${worthChip}${count}<span class="chip score" title="Points so far (fewest wins)">${p.score}<small> pts</small></span>` });
+    const html = pillHead(p, { mine, extra: `${dealer}${called}`, chips: `${worthChip}${count}<span class="chip score key" title="Points so far (fewest wins)">${p.score}<small> pts</small></span>` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;

@@ -8,7 +8,7 @@
 // offerWords was given; a guess goes to the 'guess' handler, which says whether it
 // was taken.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, mePill, markPresence } from './pill.js';
 import { WIDTH, HEIGHT, COLORS, SIZES, ERASER } from '../doodle/rules.js';
 import { wordFor } from '../ui/doodle.js';
 
@@ -525,19 +525,17 @@ export class DoodleView extends TableView {
     const x0 = pad;
     const W = w - 2 * pad;
     const top = ins.top + 6;
-    // One width for every pill; three to a row on phones once there are more than four
-    // opponents (theirs carry little), yours staying full size.
+    // One width for every pill; the opponents share one row however many there are
+    // (narrower pills show less), so the canvas gets the same room at any count.
     const pillW = pillWidth(small, W);
-    const oppW = portrait && k > 4 ? Math.min(pillW, (W - 2 * gap) / 3) : pillW;
-    // A phone on its side has little height to spare: every pill, yours too, shares one
-    // row (narrower pills if need be), and the pens go in the column beside the canvas.
+    // A phone on its side has little height to spare: every pill, yours too, shares the
+    // row, and the pens go in the column beside the canvas.
     const band = this.typingBand();
     if (this.geo && !!band !== !!this.geo.typing) this.glide();
     const flat = !band && !portrait && small && w > h;
-    const flatW = Math.max(130, Math.min(pillW, (W - k * gap) / (k + 1)));
-    const { bars, bottom: oppBottom } = flat
-      ? pillRows({ k: k + 1, x0, W, top, h: bar, gap, pw: flatW })
-      : pillRows({ k, x0, W, top, h: bar, gap, pw: oppW });
+    // The opponents as small avatars in one slim bar (a tap or a pull lists them in full);
+    // on a phone on its side, you're in the bar too.
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k: flat ? k + 1 : k, x0, W, top, small, gap });
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = flat ? oppBottom - head : oppBottom + gap;
     const wordH = small ? 34 : 42;
@@ -620,7 +618,7 @@ export class DoodleView extends TableView {
     const handTop = band ? band.y1 : wide || flat ? bottom : side.y;
     const hand = { x0, x1: x0 + W, top: handTop, h: h - handTop, cw: 0, visible: h - handTop };
     const spot = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, wide, flat, typing: !!band, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
+    this.geo = { portrait, wide, flat, typing: !!band, head, bar, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
     document.body.classList.toggle('dd-typing', !!band);
     this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
@@ -631,7 +629,14 @@ export class DoodleView extends TableView {
     this.root.classList.toggle('dd-pen-rows', rowsFor(tools.w) > 1);
     this.root.classList.toggle('dd-typing', !!band);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
     this.sizeCanvas();
+  }
+
+  // The list from the slim bar: most points first.
+  scoreOf(p) {
+    return p.score;
   }
 
   // The canvases' pixels match the screen's.
@@ -673,6 +678,7 @@ export class DoodleView extends TableView {
     if (!this.canDraw && this.pen) this.penUp();
     // Got it, or the turn's over: the table goes back to normal.
     if (this.geo?.typing && !this.canType) this.refit();
+    placeSlim(this, this.geo.typing ? null : this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutWord(state);
     this.layoutPaper(state);
@@ -698,16 +704,19 @@ export class DoodleView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 220);
     panel.el.classList.toggle('wbar', !mine);
-    markPresence(panel.el, p);
+    panel.el.classList.toggle('dot', !!r.dot);
+    markPresence(panel.el, p, mine && !this.geo.flat ? Infinity : r.w);
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
+    // Got it: a green rim too, which still shows when the pill is too narrow for the mark.
+    panel.el.classList.toggle('got', state.drawer !== p.id && p.guessed && (live || reveal));
     // Narrow pills (three to a row on phones) get the marks
     // without their words, so the name keeps its room.
-    const tight = r.w < 150;
+    const tight = r.w < 150 && !r.dot;
     // The drawer's pill is already lit up, so it needs no "Drawing" mark as well.
     const how = state.drawer !== p.id && p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
-    const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
+    const score = `<span class="chip score key" title="Points">★ ${p.score}</span>`;
     const html = pillHead(p, { mine, chips: `${how}${gained}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;

@@ -3,7 +3,7 @@
 // face down by their name, and the community cards with the pot in the middle.
 // On your turn the buttons under your bar are fold, check or call, and a bet or raise.
 import { TrickView } from './trick-view.js';
-import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
+import { pillHead, pillStrip, pillWidth, mePill, markPresence } from './pill.js';
 import { RATIO, MOVE_MS, div, setBox, offsetIn, clamp, r1, esc, AVATARS } from './view.js';
 import { POKER_BACK } from './textures.js';
 import { legalActions, sizing, chipText } from '../poker/rules.js';
@@ -190,9 +190,9 @@ export class PokerView extends TrickView {
     const meW = pillW;
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
     const top = ins.top + 6;
-    // A second row of pills goes below the cards hanging under the first (layoutOpp).
-    const rowGap = Math.round(46 * RATIO * 0.92) + 6;
-    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW, rowGap });
+    // Opponents in one row, however many, with their cards hanging under it (layoutOpp):
+    // the board gets the same room at any count.
+    const rowsOf = pillStrip({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW });
     panels.push(...rowsOf.bars);
     const oppBottom = rowsOf.bottom + gap;
     // Hole cards hang under each opponent's bar; keep the board clear of them.
@@ -227,6 +227,7 @@ export class PokerView extends TrickView {
     this.root.style.setProperty('--side', '0px');
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
   }
 
   layout() {
@@ -314,14 +315,14 @@ export class PokerView extends TrickView {
     panel.el.classList.toggle('out', p.out);
     panel.el.classList.toggle('compact', r.w < 220);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const dealer = state.button === i ? '<span class="den-pill" title="Dealer button">D</span>' : '';
     const sb = state.sb === i ? '<span class="den-pill pk-blind" title="Small blind">SB</span>' : '';
     const bb = state.bb === i ? '<span class="den-pill pk-blind" title="Big blind">BB</span>' : '';
     const status = p.out ? '<span class="den-pill pk-out">Out</span>' : p.folded ? '<span class="den-pill pk-fold">Fold</span>' : p.allIn ? '<span class="den-pill pk-allin">All-in</span>' : '';
     const bet = p.bet ? `<span class="chip play" title="In front this street">${chipText(p.bet)}</span>` : '';
     const won = celebrating && p.won ? `<span class="chip money" title="Collected this hand">+${chipText(p.won)}</span>` : '';
-    const html = pillHead(p, { mine, extra: `${dealer}${sb}${bb}${status}`, chips: `${bet}${won}<span class="chip score" title="Stack">${chipText(p.stack)}</span>` });
+    const html = pillHead(p, { mine, extra: `${dealer}${sb}${bb}${status}`, chips: `${bet}${won}<span class="chip score key" title="Stack">${chipText(p.stack)}</span>` });
     const fromBet = panel.betAt;
     const prevBet = panel.bet;
     const prevWon = panel.won;

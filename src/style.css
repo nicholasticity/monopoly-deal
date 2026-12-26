@@ -2638,6 +2638,167 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   pointer-events: none;
 }
 
+/* ---------- One row of pills ----------
+   The opponents' pills share one row (src/render/pill.js pillStrip), so the game keeps
+   the same room at any player count. Narrow pills show less: .tier-short keeps the name
+   and only the chips a game marks .key; .tier-mini drops the
+   name too, leaving the avatar and the key chips. A tap on any pill opens the
+   scoreboard with everything in full. */
+.board.strip .seat-panel { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.you, .den-pill:not(.key), .chip small) { display: none; }
+.board.pills .seat-panel.tier-short .chip:not(.key) { display: none; }
+.board.pills .seat-panel.tier-mini :is(.seat-name, .mic, .chip:not(.key)) { display: none; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) .seat-head { gap: 4px; }
+.board.pills .seat-panel.tier-mini .seat-head { padding: 0 3px; }
+.board.pills .seat-panel.tier-mini .chips { gap: 2px; }
+.board.pills .seat-panel.tier-mini .chip { padding: 0 5px; font-size: 0.64rem; letter-spacing: -0.01em; }
+.board.pills .seat-panel.tier-mini .chip .mini-card { margin-right: 2px; }
+.board.pills .seat-panel.tier-micro .seat-head { gap: 2px; padding: 0 5px 0 2px; }
+.board.pills .seat-panel.tier-micro .avatar { width: calc(var(--head) - 11px); height: calc(var(--head) - 11px); font-size: calc(var(--head) * 0.34); }
+.board.pills .seat-panel.tier-micro .chip { padding: 0; background: none; box-shadow: none; font-size: 0.66rem; }
+.board.pills .seat-panel.tier-micro .chip .mini-card { display: none; }
+/* The taller Wordle and Sudoku pills, that narrow: rounder corners than a capsule's so
+   the grid isn't cut by the curve, a small avatar, and Sudoku's grid left to the pill's
+   fill. */
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) { border-radius: 14px; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) { justify-content: center; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) .seat-head { flex: none; gap: 0; padding: 0; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) .avatar { width: 17px; height: 17px; font-size: 0.6rem; }
+.board.pills .seat-panel.tier-micro.wbar .wmini { margin: 0 0 0 4px; }
+.board.pills .seat-panel.tier-micro.sbar .smini { display: none; }
+/* Got it (Doodle, Wordle, Sudoku): a green rim, which still shows on a pill too narrow
+   for the mark; out of guesses or mistakes: dimmed. */
+:where(.board.strip) .seat-panel.got:not(.active):not(.winner) {
+  border-color: rgba(95, 214, 138, 0.75);
+  box-shadow: inset 0 1px 0 rgba(95, 214, 138, 0.15), 0 0 0 2px rgba(95, 214, 138, 0.12), 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.board.strip .seat-panel.done .seat-head { opacity: 0.6; }
+/* Wordle and Sudoku: the mini grid is the live news, so it stays; the marks go first. */
+.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.chip.got, .chip.out) { display: none; }
+.board.pills .seat-panel.tier-short :is(.wmini, .smini) { margin-right: 10px; }
+.board.pills .seat-panel.tier-mini :is(.wmini, .smini) { margin-right: 7px; }
+.board.sudoku.pills .seat-panel.tier-mini .chip.sprog { display: none; }
+.board.wordle .seat-panel.tier-mini .chips { display: none; }
+/* Bingo: only the letters already won, so B-I-N-G-O fits a narrow pill as it fills. */
+.board.bingo .seat-panel.tier-mini .chip.word i:not(.on) { display: none; }
+.board.bingo .seat-panel.tier-mini .chip.word:not(:has(i.on)) { display: none; }
+/* Opponents still arranging (…) or ready (✓): just the mark on any but a wide pill. */
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready { font-size: 0; }
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready::after { content: '…'; font-size: 0.74rem; }
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready.on::after { content: '✓'; }
+/* Literature: the team as a dot in its colour. */
+.board.pills .seat-panel.tier-mini .lit-team-chip { width: 10px; height: 10px; padding: 0; font-size: 0; }
+.board.pills .seat-panel.tier-mini .lit-team-chip.t0 { background: #8a6a12; }
+.board.pills .seat-panel.tier-mini .lit-team-chip.t1 { background: #1d3f86; }
+
+/* ---------- The slim bar ----------
+   Doodle, Wordle, Bingo and Sudoku fold the opponents into one slim bar of small avatars
+   (src/render/pill.js slimBar): a gold ring for whose turn, green once they've got it,
+   dimmed when they're out, a badge in Bingo (ready, then letters) and a ring that fills
+   in Sudoku. A tap on the bar, or a pull down on it, lists everyone in full. */
+.slim-bar {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 7px;
+  border-radius: 999px;
+  background: rgba(8, 12, 10, 0.42);
+  border: 1px solid var(--stroke);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 14px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s;
+}
+.slim-bar:hover { background: rgba(8, 12, 10, 0.55); }
+.slim-chev { display: flex; color: var(--muted); }
+.slim-chev svg.i { width: 14px; height: 14px; transform: rotate(90deg); }
+.board.slim .seat-panel.dot {
+  padding: 2px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  touch-action: none;
+  overflow: visible;
+  z-index: 1;
+}
+.board.slim .seat-panel.dot::before { display: none; }
+.board.slim .seat-panel.dot .seat-head { gap: 0; padding: 0; height: 100%; justify-content: center; }
+.board.slim .seat-panel.dot .seat-head > :not(.avatar) { display: none; }
+.board.slim .seat-panel.dot :is(.wmini, .smini) { display: none; }
+.board.slim .seat-panel.dot .avatar { width: 100%; height: 100%; font-size: 0.62rem; box-shadow: none; }
+.board.slim .seat-panel.dot .presence { transform: scale(0.8); }
+.board.slim .seat-panel.dot.got:not(.active):not(.winner), .board.slim .seat-panel.dot.ready { background: #5fd68a; box-shadow: 0 0 8px rgba(95, 214, 138, 0.45); }
+.board.slim .seat-panel.dot.winner { background: var(--gold); box-shadow: 0 0 10px rgba(255, 215, 94, 0.5); }
+.board.slim .seat-panel.dot.done, .board.slim .seat-panel.dot:is(.is-left, .is-offline) { opacity: 0.45; }
+.board.slim .seat-panel.dot.done .seat-head { opacity: 1; }
+/* Sudoku: the ring fills in their colour as they fill their grid. */
+.board.sudoku.slim .seat-panel.dot:not(.got):not(.winner) { background: conic-gradient(var(--c) var(--prog, 0%), rgba(255, 255, 255, 0.14) 0); }
+.board.slim .seat-panel.dot[data-badge]::after {
+  content: attr(data-badge);
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #1a1406;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 11px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px rgba(8, 12, 10, 0.9);
+}
+
+/* Pool: a box per side, side by side with VS between; avatars over balls; the side to
+   shoot is lit. The VS (with a chevron under it) opens the list too. */
+.board.pool.slim .slim-bar { pointer-events: auto; }
+.board.pool.slim .slim-bar.pool-box { border-radius: 16px; padding: 0 8px 0 0; align-items: flex-start; }
+.board.pool.slim .slim-bar.on { border-color: rgba(255, 215, 94, 0.45); }
+.board.pool.slim .slim-bar.pool-vs {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+/* Pool's list: each side under its own heading. */
+.sb-section { margin: 6px 2px 0; color: var(--muted); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.sb-section:first-child { margin-top: 0; }
+
+/* From the slim bar the list drops down from the top, the way it was pulled. */
+.scoreboard-layer.drop { align-items: flex-start; padding-top: max(56px, env(safe-area-inset-top)); }
+.scoreboard-layer.drop > .modal { animation: sb-drop 0.28s var(--spring); }
+@keyframes sb-drop { from { transform: translateY(-40px); opacity: 0; } }
+.sb-row { display: flex; align-items: center; gap: 8px; }
+.sb-rank { flex: none; width: 18px; text-align: right; font-weight: 800; font-size: 0.9rem; color: var(--muted); }
+.sb-row:first-child .sb-rank { color: var(--gold); }
+.sb-list .sb-row > .seat-panel { flex: 1; width: auto; min-width: 0; }
+
+/* The scoreboard: every pill at full size, yours first. */
+.modal.scoreboard { width: min(440px, 94vw); }
+.sb-list.board {
+  position: static;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
+  background: none;
+  touch-action: auto;
+}
+.sb-list .seat-panel { position: relative; flex: none; width: 100%; height: var(--head); cursor: default; transition: none; }
+.sb-list.wordle .seat-panel.wbar, .sb-list.sudoku .seat-panel.sbar { min-height: 44px; }
+
+
 /* ---------- phones: a thumb-sized top bar ---------- */
 #btn-more { display: none; }
 #btn-more.on { background: var(--fill-hover); }

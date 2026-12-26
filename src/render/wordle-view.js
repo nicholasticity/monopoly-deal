@@ -4,7 +4,7 @@
 // Typing happens here, on the keyboard or the on-screen one; a finished word goes
 // to the 'submit' handler (the human controller), which says whether it took it.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, markPresence } from './pill.js';
 import { LENGTH, MAX_GUESSES, isWord, letterMarks } from '../wordle/rules.js';
 
 // Biggest a letter square gets (px).
@@ -175,7 +175,7 @@ export class WordleView extends TableView {
 
   // ---------- geometry ----------
 
-  // Opponents' bars across the top (two to a row on tall screens), the keyboard along
+  // Opponents' bars in one row across the top, the keyboard along
   // the bottom, and in between your bar and your guesses. On tall screens the status
   // row sits between your guesses and the keyboard.
   fit() {
@@ -196,12 +196,11 @@ export class WordleView extends TableView {
 
     const x0 = pad;
     const W = w - 2 * pad;
-    // Wide screens: one row of bars, or two once there are more than four opponents
-    // (online rooms seat up to eight), so names stay readable.
+    // Opponents in one row, however many: your board gets the same room at any count.
     const top = ins.top + 6;
-    // One width for every pill, yours included.
+    // One width for every pill, yours included (narrower in a full row).
     const pillW = pillWidth(small, W);
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k, x0, W, top, small, gap });
 
     // The keyboard: ten keys across at most 560px, a little taller than wide.
     const kbW = Math.min(W, 560);
@@ -228,7 +227,7 @@ export class WordleView extends TableView {
     // The status row (tall screens) sits just above the keyboard.
     const hand = { x0, x1: x0 + W, top: keys.y, h: h - keys.y, cw: 0, visible: h - keys.y };
     const discard = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, board, keys, dock: h - me.y, deck: discard, discard };
+    this.geo = { portrait, head, bar, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, board, keys, dock: h - me.y, deck: discard, discard };
     this.layoutKey = `wordle:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
@@ -240,6 +239,13 @@ export class WordleView extends TableView {
     this.root.style.setProperty('--mini', `${Math.floor((bar - 10 - 5) / 6)}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
+  }
+
+  // The list from the slim bar: most words won first.
+  scoreOf(p) {
+    return p.score;
   }
 
   // ---------- layout ----------
@@ -262,6 +268,7 @@ export class WordleView extends TableView {
     const me = this.me;
     if (!me || state.phase !== 'guess') this.sent = this.queued = null;
     else if (this.sent && me.guesses.length > this.sent.at) this.sent = null;
+    placeSlim(this, this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutBoard(state, me);
     this.layoutKeys(me);
@@ -280,12 +287,17 @@ export class WordleView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' ? state.winners.includes(p) : state.roundWinner === p);
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('wbar', !mine);
+    panel.el.classList.toggle('dot', !!r.dot);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const live = state.phase === 'guess';
+    // Got it or out of guesses: a rim too, which still shows when the pill is too narrow
+    // for the mark.
+    panel.el.classList.toggle('got', !!p.solved);
+    panel.el.classList.toggle('done', !p.solved && live && !!p.done);
     const how = p.solved ? '<span class="chip got">✓ Got it</span>' : live && p.done ? '<span class="chip out">✗ Out</span>' : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
-    const score = `<span class="chip score" title="Words won">★ ${p.score}</span>`;
+    const score = `<span class="chip score key" title="Words won">★ ${p.score}</span>`;
     const html = pillHead(p, { mine, chips: `${how}${clockChip}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;

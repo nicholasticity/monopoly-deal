@@ -15,6 +15,7 @@ import { simulate, spinOf, POCKETS, LENGTH, WIDTH, R, STROKE_MS } from '../pool/
 import { canPlace, legalFor, GROUPS, EIGHT, HEAD_SPOT, HEAD_STRING, FOOT_SPOT, teamOf, ballsLeft, SET_COLORS, ownerOf, setLeft } from '../pool/rules.js';
 import { sound } from '../ui/sound.js';
 import { pillHead, pillWidth, pillRows, markPresence } from './pill.js';
+import { icon } from '../ui/icons.js';
 
 // Wood and cushion round the playing surface, in metres.
 const RAIL = 0.09;
@@ -532,11 +533,22 @@ export class PoolView extends TableView {
     this.setStrips = null;
     const players = game.state.players;
     const mine = teamOf(this.seat);
+    // A box per side, side by side with VS between (yours on the left): its players'
+    // avatars over its balls. A tap or a pull on either, or on the VS, lists everyone.
+    const tappable = (el) => {
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', 'Show players');
+      el.title = 'Players';
+      return el;
+    };
     this.sides = [mine, 1 - mine].map((team, k) => {
+      const bar = tappable(div('slim-bar pool-box', this.cardsEl));
+      bar.innerHTML = `<span class="slim-chev">${icon('next')}</span>`;
       const strip = div(`pool-strip ${k ? 'right' : 'left'}`, this.cardsEl);
-      return { team, k, strip, key: '' };
+      return { team, k, bar, strip, key: '' };
     });
-    this.vsEl = div('pool-vs', this.cardsEl, 'VS');
+    this.vsEl = tappable(div('slim-bar pool-vs', this.cardsEl));
+    this.vsEl.innerHTML = '<b>VS</b>';
     this.panels = players.map((p, i) => {
       const el = div('seat-panel', this.cardsEl);
       el.style.setProperty('--c', colorOf(i));
@@ -582,16 +594,21 @@ export class PoolView extends TableView {
     // The pills: one width for all (as in the other games, two columns and the VS between
     // them), a row per player on a side, then the side's strip of balls under them.
     const head = small ? 30 : 36;
-    const perSide = Math.max(1, Math.ceil(n / 2));
     const rowGap = small ? 4 : 6;
     const stripH = small ? 20 : 24;
     const vsW = small ? 26 : 44;
     const pw = Math.min(pillWidth(small, W), (W - vsW - 2 * gap) / 2);
-    let cardH = perSide * (head + rowGap) + stripH;
+    // 8-ball: a box per side, side by side with VS between, its players as small avatars
+    // over its balls, so the table gets the same room at any count. A tap or a pull on
+    // either lists everyone in full.
+    const slimH = small ? 28 : 32;
+    const inner = small ? 4 : 5;
+    let cardH = 2 * inner + (slimH - 6) + rowGap + stripH;
     const top = ins.top + 6;
     const span = 2 * pw + vsW + 2 * gap;
-    let cards = { x: pad + (W - span) / 2, y: top, w: span, h: cardH, pw, vsW, gap, head, rowGap, stripH };
-    if (this.game?.state.mode === 'sets') {
+    let cards = { x: pad + (W - span) / 2, y: top, w: span, h: cardH, pw, vsW, gap, head, rowGap, stripH, barH: slimH, dot: slimH - 6, dotGap: small ? 7 : 9, inner };
+    const slim = this.game?.state.mode !== 'sets';
+    if (!slim) {
       // Own sets: everyone for themselves, so no sides and no VS. A pill per player with
       // their set's strip under it, up to three to a row, all one width.
       const sw = Math.min(pillWidth(small, W), (W - 2 * gap) / Math.min(3, n));
@@ -621,11 +638,28 @@ export class PoolView extends TableView {
     // No hand tray: the status row (tall screens) sits at the very bottom.
     const hand = { x0: pad, x1: w - pad, top: h, h: 0, cw: 0, visible: 0 };
     const mid = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head: cardH, side: 0, lead: cardH, inner: 8, panels: [], cards, table, power, wheel, spin: spinBox, hint, hand, dock: h - hint.y, deck: mid, discard: mid };
+    this.geo = { portrait, head: cardH, pillH: head, side: 0, lead: cardH, inner: 8, panels: [], cards, table, power, wheel, spin: spinBox, hint, hand, dock: h - hint.y, deck: mid, discard: mid };
     this.layoutKey = `pool:${portrait ? 'tall' : 'wide'}:${n}:${this.game?.state.mode ?? ''}`;
     this.root.classList.toggle('small', small);
     this.root.style.setProperty('--head', `${head}px`);
     this.root.classList.remove('bars');
+    this.root.classList.toggle('strip', slim);
+    this.root.classList.toggle('slim', slim);
+  }
+
+  // The list from the slim bar: a side's box (or one of its avatars) lists just that
+  // side; the VS lists both, each under its own heading, yours first.
+  sheetSections(from) {
+    if (!this.game || !this.sides) return null;
+    const { state } = this.game;
+    const names = { solids: 'Solids', stripes: 'Stripes' };
+    const panel = this.panels.findIndex((p) => p.el === from);
+    const team = panel >= 0 ? state.players[panel]?.team : this.sides.find((s) => s.bar === from)?.team;
+    return this.sides.filter((s) => team === undefined || s.team === team).map((s) => {
+      const group = names[state.groups[s.team]];
+      const label = `${s.k ? 'Other side' : 'Your side'}${group ? ` · ${group}` : ''}`;
+      return { label, ids: state.players.filter((p) => p.team === s.team).map((p) => p.id) };
+    });
   }
 
   // Table metres to canvas pixels, and back (canvas pixels from its top left).
@@ -785,21 +819,30 @@ export class PoolView extends TableView {
     if (this.game?.state.mode === 'sets') return this.layoutSetCards();
     if (!this.game || !this.sides) return;
     const { state } = this.game;
-    const { pw, vsW, gap, head, rowGap, stripH } = this.geo.cards;
+    const { pw, vsW, gap, rowGap, stripH, dot, dotGap, inner, h: boxH } = this.geo.cards;
     const balls = this.anim ? this.shown() : state.balls;
     const live = state.phase !== 'over';
     const clock = this.deadline && live ? this.deadline : null;
     const left = clock ? Math.max(0, clock.at - Date.now()) / clock.total : 1;
-    const perSide = Math.max(...this.sides.map((s) => state.players.filter((p) => p.team === s.team).length), 1);
-    const colX = (k) => (k ? pw + vsW + 2 * gap : 0);
-    setBox(this.vsEl, { x: pw + gap, y: 0, w: vsW, h: perSide * (head + rowGap) - rowGap });
+    // Your side's box on the left, VS in the middle, theirs on the right: each box its
+    // avatars in a row on top (centred) and its balls under them.
+    setBox(this.vsEl, { x: pw + gap, y: 0, w: vsW, h: boxH });
     for (const s of this.sides) {
+      const bx = s.k ? pw + vsW + 2 * gap : 0;
+      setBox(s.bar, { x: bx, y: 0, w: pw, h: boxH });
+      // The box's down arrow sits at the right end of its avatar row.
+      s.bar.style.paddingTop = `${inner + (dot - 14) / 2}px`;
+      s.bar.classList.toggle('on', live && state.players[state.current]?.team === s.team);
       const members = state.players.filter((p) => p.team === s.team);
+      const n = members.length;
+      const g = n > 1 ? Math.max(2, Math.min(dotGap, (pw - 48 - n * dot) / (n - 1))) : 0;
+      const x0 = bx + (pw - n * dot - (n - 1) * g) / 2;
       members.forEach((p, j) => {
         const panel = this.panels[p.id];
         if (!panel) return;
         const el = panel.el;
-        setBox(el, { x: colX(s.k), y: j * (head + rowGap), w: pw, h: head });
+        setBox(el, { x: x0 + j * (dot + g), y: inner, w: dot, h: dot });
+        el.classList.add('dot');
         const on = live && state.current === p.id;
         const mine = p.id === this.seat;
         el.classList.toggle('me', mine);
@@ -818,7 +861,7 @@ export class PoolView extends TableView {
       // Seven slots: the group's balls (dim once potted) or, while the table's open,
       // blanks. Then the 8, lit when it's theirs to shoot.
       const group = state.groups[s.team];
-      setBox(s.strip, { x: colX(s.k), y: perSide * (head + rowGap), w: pw, h: stripH });
+      setBox(s.strip, { x: bx + inner, y: inner + dot + rowGap, w: pw - 2 * inner, h: stripH });
       s.strip.classList.toggle('on', live && state.players[state.current]?.team === s.team);
       s.strip.classList.toggle('winner', state.phase === 'over' && state.winners.some((p) => p.team === s.team));
       const down = (id) => balls.find((b) => b.id === id)?.potted;
@@ -832,7 +875,6 @@ export class PoolView extends TableView {
         s.strip.dataset.group = group ?? 'open';
       }
     }
-    this.vsEl.textContent = state.groups[0] ? 'VS' : 'OPEN';
   }
 
   // ---------- drawing ----------

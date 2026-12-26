@@ -107,10 +107,10 @@ export class LiteratureView extends TrickView {
     panel.el.classList.toggle('askable', asking);
     panel.el.classList.toggle('chosen', this.target === i);
     panel.el.classList.toggle('compact', r.w < 220);
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const team = TEAM_NAMES[p.team] ?? '';
-    const count = `<span class="chip" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
-    const html = pillHead(p, { mine, extra: ``, chips: `<span class="chip lit-team-chip t${p.team}">${team}</span>${count}` });
+    const count = `<span class="chip key" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
+    const html = pillHead(p, { mine, extra: ``, chips: `<span class="chip key lit-team-chip t${p.team}">${team}</span>${count}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
