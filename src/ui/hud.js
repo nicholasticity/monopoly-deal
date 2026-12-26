@@ -237,23 +237,48 @@ export class Hud {
     });
   }
 
+  // The game's name in the top bar and the tab (the home screen shows the site's instead).
+  showBrand(kind) {
+    this.brandEl.innerHTML = brand(kind);
+    this.title = document.title = `${GAMES[kind].name} · ${SITE}`;
+  }
+
   // The game on the table: its name in the top bar and the tab, and the HUD pieces it uses.
   setGame(kind) {
     this.game = kind;
-    this.brandEl.innerHTML = brand(kind);
-    this.title = document.title = `${GAMES[kind].name} · ${SITE}`;
+    this.showBrand(kind);
     // Call Bridge and Judgement share their HUD pieces ("tricks").
     for (const k of ['tricks', 'bingo', 'wordle', 'pool', 'sudoku', 'leastcount', 'poker', 'bluff', 'literature', 'doodle']) this.hudEl.classList.toggle(k, k === 'tricks' ? TRICK_GAMES.has(kind) : kind === k);
     // The deck and discard counts come back with the next Monopoly Deal game.
     this.pilesEl.classList.add('idle');
+    this.turnClock = null;
     this.setGameInfo('');
   }
 
   // A button by the logo with the state of play (Call Bridge and Judgement: trumps and the round).
   setGameInfo(html, title = '') {
     this.infoEl.classList.toggle('hidden', !html);
-    if (this.infoEl.innerHTML !== html) this.infoEl.innerHTML = html;
+    if (this.infoHtml !== html) {
+      this.infoHtml = html;
+      this.infoEl.innerHTML = html;
+      this.paintTurnClock();
+    }
     this.infoEl.title = title;
+  }
+
+  // Doodle: the turn's time left, beside the turn count, for everyone (red near the end).
+  setTurnClock(text, low = false) {
+    this.turnClock = text ? { text, low } : null;
+    this.paintTurnClock();
+  }
+
+  paintTurnClock() {
+    let c = this.infoEl.querySelector('.turn-clock');
+    const t = this.turnClock;
+    if (!t || this.infoEl.classList.contains('hidden')) return c?.remove();
+    if (!c) c = this.infoEl.appendChild(Object.assign(document.createElement('span'), { className: 'turn-clock' }));
+    if (c.textContent !== t.text) c.textContent = t.text;
+    c.classList.toggle('low', t.low);
   }
 
   // ---------- online extras ----------

@@ -1163,6 +1163,8 @@ input::placeholder { color: rgba(214, 221, 216, 0.45); }
   font-variant-numeric: tabular-nums;
 }
 #game-info.hidden { display: none; }
+#game-info .turn-clock { padding: 1px 8px; margin-right: -6px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); font-weight: 700; }
+#game-info .turn-clock.low { background: rgba(200, 16, 46, 0.85); color: #fff; }
 #game-info .suit { font-size: 1.2em; line-height: 1; }
 #game-info .suit.none { color: var(--muted); }
 #hud.tricks #piles { display: none !important; }

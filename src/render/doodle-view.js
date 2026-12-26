@@ -701,20 +701,17 @@ export class DoodleView extends TableView {
     markPresence(panel.el, p);
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
-    // Narrow pills (three to a row on phones), and yours with its clock, get the marks
+    // Narrow pills (three to a row on phones) get the marks
     // without their words, so the name keeps its room.
-    const tight = r.w < 150 || (mine && r.w < 260);
-    const doing = state.phase === 'pick' ? 'Picking' : 'Drawing';
-    const how = state.drawer === p.id && live ? `<span class="chip pen" title="${doing}">✏️${tight ? '' : ` ${doing}`}</span>`
-      : p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
+    const tight = r.w < 150;
+    // The drawer's pill is already lit up, so it needs no "Drawing" mark as well.
+    const how = state.drawer !== p.id && p.guessed && (live || reveal) ? `<span class="chip got" title="Got it">✓${tight ? '' : ' Got it'}</span>` : '';
     const gained = reveal && p.gained ? `<span class="chip plus">+${p.gained}</span>` : '';
-    const clockChip = mine ? '<span class="chip wclock"></span>' : '';
     const score = `<span class="chip score" title="Points">★ ${p.score}</span>`;
-    const html = pillHead(p, { mine, chips: `${how}${gained}${clockChip}${score}` });
+    const html = pillHead(p, { mine, chips: `${how}${gained}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;
-      panel.clockEl = panel.head.querySelector('.wclock');
     }
   }
 
@@ -835,21 +832,19 @@ export class DoodleView extends TableView {
     this.feedEl.scrollTop = this.feedEl.scrollHeight;
   }
 
-  // The time left, in your bar; it turns red near the end.
+  // The turn's time left: one clock for everyone, at the top beside the turn count (and
+  // beside the word while you type); it turns red near the end.
   layoutClock() {
     const { state } = this.game;
     const live = (state.phase === 'draw' || state.phase === 'pick') && state.endsAt;
     const left = live ? Math.max(0, state.endsAt - Date.now()) : 0;
     const text = live ? `⏱ ${clock(left)}` : '';
+    const low = !!live && left <= 15_000;
+    this.handlers.clock?.(text, low);
     const typing = !!this.geo?.clock;
     if (typing) setBox(this.clockEl, this.geo.clock);
-    for (const el of [this.panels[this.seat]?.clockEl, this.clockEl]) {
-      if (!el) continue;
-      if (el.textContent !== text) el.textContent = text;
-      el.classList.toggle('low', live && left <= 15_000);
-    }
-    const mine = this.panels[this.seat]?.clockEl;
-    mine?.classList.toggle('hidden', !live);
+    if (this.clockEl.textContent !== text) this.clockEl.textContent = text;
+    this.clockEl.classList.toggle('low', low);
     // The clock beside the word fades in and out with typing.
     this.clockEl.classList.toggle('hidden', !live || (!typing && !this.clockEl.style.left));
     this.clockEl.classList.toggle('dd-off', !typing);

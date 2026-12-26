@@ -119,12 +119,18 @@ views.leastcount.on('show', () => activeHuman()?.show?.());
 views.doodle.on('draw', (ops) => (online ? online.sendDoodle(ops) : game?.draw(views.doodle.seat, ops)));
 views.doodle.on('guess', (text) => !!activeHuman()?.submit?.(text));
 views.doodle.on('got', () => sound.play('set'));
+views.doodle.on('clock', (text, low) => kind === 'doodle' && hud.setTurnClock(text, low));
 // Pool online: the others see our cue as we aim.
 views.pool.on('aim', (aim) => online?.sendAim(aim));
 
 // Puts a game's table on show (and its name in the top bar). Returns its view.
 function useGame(k) {
-  if (k === kind) return view;
+  // The same game again (straight back from the home screen): only its name needs
+  // putting back in the top bar.
+  if (k === kind) {
+    hud.showBrand(k);
+    return view;
+  }
   kind = settings.game = k;
   view = views[k];
   localStorage.setItem('md-game', k);
