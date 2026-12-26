@@ -316,7 +316,7 @@ export class PokerView extends TrickView {
     panel.el.classList.toggle('compact', r.w < 220);
 
     markPresence(panel.el, p, mine ? Infinity : r.w);
-    const dealer = state.button === i ? '<span class="den-pill key" data-short="D" title="Dealer button">D</span>' : '';
+    const dealer = state.button === i ? '<span class="den-pill" data-short="D" title="Dealer button">D</span>' : '';
     const sb = state.sb === i ? '<span class="den-pill pk-blind" title="Small blind">SB</span>' : '';
     const bb = state.bb === i ? '<span class="den-pill pk-blind" title="Big blind">BB</span>' : '';
     const status = p.out ? '<span class="den-pill pk-out">Out</span>' : p.folded ? '<span class="den-pill pk-fold">Fold</span>' : p.allIn ? '<span class="den-pill pk-allin">All-in</span>' : '';

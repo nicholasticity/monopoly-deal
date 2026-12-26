@@ -2645,12 +2645,13 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
    name too, leaving the avatar and the key chips. A tap on any pill opens the
    scoreboard with everything in full. */
 .board.strip .seat-panel { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.you, .den-pill:not(.key), .chip small) { display: none; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.you, .den-pill:not(.key, [data-short]), .chip small) { display: none; }
 .board.pills .seat-panel.tier-short .chip:not(.key) { display: none; }
-/* The den or dealer (Call Bridge, Judgement, Least Count, Poker) is a key mark: on a
+/* The den or dealer (Call Bridge, Judgement, Least Count, Poker) carries data-short: on a
    narrow pill the word gives way to a round gold "D", beside the name, or on the avatar's
-   corner once the name is gone, so it shows at any player count. */
-.board.pills .seat-panel:is(.tier-short, .tier-mini) .den-pill.key[data-short] {
+   corner once the name is gone, so it shows at any player count. (Not .key, which is a
+   Wordle keyboard key.) */
+.board.pills .seat-panel:is(.tier-short, .tier-mini) .den-pill[data-short] {
   justify-content: center;
   width: 15px;
   height: 15px;
@@ -2660,10 +2661,10 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   letter-spacing: 0;
   box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
 }
-.board.pills .seat-panel:is(.tier-short, .tier-mini) .den-pill.key[data-short]::before { content: attr(data-short); font-size: 9px; line-height: 1; }
-.board.pills .seat-panel.tier-mini .den-pill.key[data-short] { position: absolute; top: 0; left: calc(var(--head) - 12px); }
-.board.pills .seat-panel.tier-micro .den-pill.key[data-short] { left: calc(var(--head) - 15px); width: 13px; height: 13px; }
-.board.pills .seat-panel.tier-micro .den-pill.key[data-short]::before { font-size: 8px; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) .den-pill[data-short]::before { content: attr(data-short); font-size: 9px; line-height: 1; }
+.board.pills .seat-panel.tier-mini .den-pill[data-short] { position: absolute; top: 0; left: calc(var(--head) - 12px); }
+.board.pills .seat-panel.tier-micro .den-pill[data-short] { left: calc(var(--head) - 15px); width: 13px; height: 13px; }
+.board.pills .seat-panel.tier-micro .den-pill[data-short]::before { font-size: 8px; }
 .board.pills .seat-panel.tier-mini :is(.seat-name, .mic, .chip:not(.key)) { display: none; }
 .board.pills .seat-panel:is(.tier-short, .tier-mini) .seat-head { gap: 4px; }
 .board.pills .seat-panel.tier-mini .seat-head { padding: 0 3px; }
