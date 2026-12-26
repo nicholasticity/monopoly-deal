@@ -933,7 +933,7 @@ export class Hud {
       const setsOn = pool && poolRules === 'sets';
       // 8-ball: two to eight players, as two teams (one a player bigger when it's odd).
       const POOL_COUNTS = [1, 2, 3, 4, 5, 6, 7];
-      const counts = this.game === 'wordle' || sudoku ? [0, 1, 2, 3, 4] : setsOn ? [2, 3, 4] : pool ? POOL_COUNTS : literature ? [5, 7] : [1, 2, 3, 4];
+      const counts = this.game === 'wordle' || sudoku ? [0, 1, 3, 5, 7] : setsOn ? [2, 3, 4] : pool ? POOL_COUNTS : literature ? [5, 7] : [1, 3, 5, 7];
       const opponents = setsOn ? ([2, 3, 4].includes(defaults.poolSetOpponents) ? defaults.poolSetOpponents : 2) : pool ? (POOL_COUNTS.includes(defaults.poolOpponents) ? defaults.poolOpponents : 1) : literature ? (defaults.literatureOpponents === 7 ? 7 : 5) : counts.includes(defaults.opponents) ? defaults.opponents : 3;
       const oppLabel = (n, sets = setsOn) => (sets || pool ? String(n + 1) : literature ? (n === 7 ? '8 players' : '6 players') : n || 'None');
       const oppTitle = (n, sets = setsOn) => (sets ? '' : !n ? ` title="${sudoku ? 'Just you, with no limit on mistakes' : 'Just you, with no clock'}"` : pool ? ` title="${teamSizes(n + 1).join(' vs ')}"` : literature ? ` title="${n === 7 ? 'Four against four' : 'Two teams of three'}"` : '');

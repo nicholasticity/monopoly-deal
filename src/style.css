@@ -2846,3 +2846,8 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 @media (max-width: 640px) {
   #preview:not(.low) { top: 66px; }
 }
+
+
+/* Screenshots only: the table and the list as wide as a 390px phone. */
+#stage { right: auto; width: 390px; }
+.modal.scoreboard { width: 367px !important; }
