@@ -6,7 +6,7 @@
 // 'submit' handler (the human controller), which says whether it took it; the engine's
 // answer (in, or a mistake) comes back in the state. Pencil notes stay in this browser.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillStrip, pillWidth, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, markPresence } from './pill.js';
 import { CELLS, PEERS, MAX_MISTAKES, rowOf, colOf, boxOf } from '../sudoku/rules.js';
 import { clock } from '../sudoku/engine.js';
 
@@ -214,7 +214,7 @@ export class SudokuView extends TableView {
     // One width for every pill, yours included: a little wider here, for the counts and
     // the tiny grid.
     const pillW = Math.min(small ? (W - gap) / 2 : W, pillWidth(small, W) + 26);
-    const { bars, bottom: oppBottom } = pillStrip({ k, x0, W, top, h: bar, gap, pw: pillW });
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k, x0, W, top, small, gap });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
     const below = portrait ? ins.bottom + 4 : 0;
@@ -250,7 +250,7 @@ export class SudokuView extends TableView {
 
     const hand = beside ? { x0, x1: x0 + W, top: h - bottomGap, h: bottomGap, cw: 0, visible: bottomGap } : { x0, x1: x0 + W, top: padBox.y, h: h - padBox.y, cw: 0, visible: h - padBox.y };
     const discard = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, board, pad: padBox, beside, dock: h - me.y, deck: discard, discard };
+    this.geo = { portrait, head, bar, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, board, pad: padBox, beside, dock: h - me.y, deck: discard, discard };
     this.layoutKey = `sudoku:${beside ? 'side' : 'under'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
@@ -262,6 +262,12 @@ export class SudokuView extends TableView {
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
     this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
+  }
+
+  // The list from the slim bar: whoever's solved it, then most cells filled.
+  scoreOf(p) {
+    return p.solved ? CELLS + 1 : p.filled;
   }
 
   // ---------- layout ----------
@@ -279,6 +285,7 @@ export class SudokuView extends TableView {
       this.puzzleKey = key;
     }
     this.settle(state);
+    placeSlim(this, this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutBoard(state);
     this.layoutPad(state);
@@ -335,6 +342,7 @@ export class SudokuView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('sbar', !mine);
+    panel.el.classList.toggle('dot', !!r.dot);
 
     markPresence(panel.el, p, mine ? Infinity : r.w);
     panel.el.classList.toggle('got', !!p.solved);

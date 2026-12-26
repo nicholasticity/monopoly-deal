@@ -2,7 +2,7 @@
 // player (their B-I-N-G-O so far), the number just called in the middle with the ones
 // before it, and your 5×5 grid along the bottom.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillStrip, pillWidth, mePill, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, mePill, markPresence } from './pill.js';
 import { LETTERS, LINES, SIZE, NUMBERS, completedLines, letters } from '../bingo/rules.js';
 
 // Widest the grid gets (px).
@@ -110,11 +110,11 @@ export class BingoView extends TableView {
     const x0 = pad;
     // No end-turn button to keep clear of (ins.right).
     const W = w - 2 * pad;
-    // Opponents in one row, however many: the grid gets the same room at any count.
+    // Opponents as small avatars in one slim bar (a tap or a pull lists them in full):
+    // the grid gets the same room at any count.
     const top = ins.top + 6;
-    // One width for every pill, yours included (narrower in a full row).
     const pillW = pillWidth(small, W);
-    const { bars, bottom: oppBottom } = pillStrip({ k, x0, W, top, h: head, gap, pw: pillW });
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k: n - 1, x0, W, top, small, gap });
     // Room between your bar (and the status row on tall screens) and the grid.
     const above = portrait ? ins.bottom : gap;
     const block = (S) => S * (1 + LETTERS_H);
@@ -149,7 +149,7 @@ export class BingoView extends TableView {
     const hand = { x0, x1: x0 + W, top: lettersBox.y, h: h - lettersBox.y, cw: 0, visible: h - lettersBox.y };
     const dock = h - me.y;
     const discard = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, head, side: 0, lead: head, inner, panels: [me, ...bars], hand, grid, letters: lettersBox, call, dock, deck: discard, discard };
+    this.geo = { portrait, head, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, grid, letters: lettersBox, call, dock, deck: discard, discard };
     this.layoutKey = `bingo:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
     this.root.style.setProperty('--inner', `${inner}px`);
@@ -158,6 +158,12 @@ export class BingoView extends TableView {
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
     this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
+  }
+
+  // The list from the slim bar: most letters first.
+  scoreOf(p) {
+    return letters(p.lines);
   }
 
   // ---------- layout ----------
@@ -172,6 +178,7 @@ export class BingoView extends TableView {
     if (!game) return;
     if (prompt) setBox(this.promptEl, this.geo.call);
     const { state } = game;
+    placeSlim(this, this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutGrid(state);
     this.layoutCall(state);
@@ -189,9 +196,16 @@ export class BingoView extends TableView {
     panel.el.classList.toggle('active', state.phase === 'call' && state.current === i);
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
+    panel.el.classList.toggle('dot', !!r.dot);
 
     markPresence(panel.el, p, mine ? Infinity : r.w);
     const lit = letters(p.lines);
+    // In the slim bar: a tick once they're ready, then how many letters they have.
+    const arranging = state.phase === 'arrange' || state.phase === 'setup';
+    const badge = !r.dot ? '' : arranging ? (p.ready ? '✓' : '') : lit ? String(lit) : '';
+    if (badge) panel.el.dataset.badge = badge;
+    else delete panel.el.dataset.badge;
+    panel.el.classList.toggle('ready', arranging && !!p.ready);
     const word = LETTERS.map((l, j) => `<i class="${j < lit ? 'on' : ''}">${l}</i>`).join('');
     // While grids are arranged, who's ready instead (nobody has a line yet).
     const chip = state.phase === 'arrange' || state.phase === 'setup'

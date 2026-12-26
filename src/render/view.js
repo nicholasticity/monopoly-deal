@@ -166,7 +166,26 @@ export class TableView {
     // Literature's pills pick who to ask while you're asking, so not then.
     this.root.addEventListener('click', (e) => {
       if (!this.game || !this.root.classList.contains('strip') || this.root.classList.contains('asking')) return;
-      if (e.target.closest('.seat-panel')) openScoreboard(this);
+      if (e.target.closest('.seat-panel, .slim-bar')) openScoreboard(this);
+    });
+    // The slim bar opens with a pull down too (its touch-action keeps the browser from
+    // scrolling or reloading the page instead).
+    this.root.addEventListener('pointerdown', (e) => {
+      if (!this.game || !this.root.classList.contains('slim') || !e.target.closest('.slim-bar, .seat-panel.dot')) return;
+      const { pointerId: id, clientY: y0 } = e;
+      const end = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', end);
+        removeEventListener('pointercancel', end);
+      };
+      const move = (ev) => {
+        if (ev.pointerId !== id || ev.clientY - y0 < 14) return;
+        end();
+        openScoreboard(this);
+      };
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', end);
+      addEventListener('pointercancel', end);
     });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -192,6 +211,8 @@ export class TableView {
   // Empties the table once a game is over or left, so it doesn't look like it could go on.
   detach() {
     closeScoreboard();
+    this.slimEl?.classList.add('hidden');
+    this.root.classList.remove('slim');
     this.clear();
     this.game = null;
     for (const p of this.panels) p.el.remove();

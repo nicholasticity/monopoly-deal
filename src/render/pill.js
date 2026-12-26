@@ -2,7 +2,7 @@
 // the top of the table (and yours above your cards). One look and one height for all of
 // them, whatever's in them; styled by .board.pills in style.css.
 
-import { esc } from './view.js';
+import { esc, setBox } from './view.js';
 import { icon } from '../ui/icons.js';
 
 // Online seats: who's a bot, gone, offline or away (online.js sets p.tag).
@@ -24,7 +24,8 @@ export function pillHead(p, { mine = false, extra = '', chips = '' } = {}) {
 
 // The pill's own classes for an online seat's state (dimmed when gone or offline).
 export function markPresence(el, p, w) {
-  if (w != null) markTier(el, w);
+  // A pill folded into the slim bar is just its avatar: no size steps.
+  if (w != null) markTier(el, el.classList.contains('dot') ? Infinity : w);
   const st = presenceOf(p);
   for (const s of ['bot', 'left', 'offline', 'away']) el.classList.toggle(`is-${s}`, st === s);
 }
@@ -86,11 +87,51 @@ export function markTier(el, w) {
   el.classList.toggle('tier-micro', w < 66);
 }
 
+// ---------- The slim bar ----------
+// Doodle, Wordle, Bingo and Sudoku: the opponents fold into one slim bar of small avatars
+// at the top, so the game gets nearly all the height at any count. Each avatar still
+// shows what matters at a glance (a gold ring for whose turn, green for got it, a small
+// badge in Bingo, the fill in Sudoku). A tap on the bar, or a pull down on it, opens
+// the players as a list, best score first (openScoreboard). Returns the bar, a dot for
+// each of `k` players and the bar's bottom.
+export function slimBar({ k, x0, W, top, small, gap }) {
+  if (k <= 0) return { bar: null, dots: [], bottom: top - gap };
+  const h = small ? 28 : 32;
+  const d = h - 6;
+  const g = small ? 7 : 9;
+  const chev = 14;
+  const padL = 6;
+  const padR = 9;
+  const bw = Math.min(W, padL + k * d + (k - 1) * g + g + chev + padR);
+  const bx = x0 + (W - bw) / 2;
+  const dots = Array.from({ length: k }, (_, j) => ({ x: bx + padL + j * (d + g), y: top + 3, w: d, h: d, dot: true }));
+  return { bar: { x: bx, y: top, w: bw, h }, dots, bottom: top + h };
+}
+
+// The bar itself, behind the avatars (made the first time a game needs it).
+export function placeSlim(view, box) {
+  let el = view.slimEl;
+  if (!el && box) {
+    el = view.slimEl = document.createElement('div');
+    el.className = 'slim-bar';
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', 'Show players');
+    el.title = 'Players';
+    el.innerHTML = `<span class="slim-chev">${icon('next')}</span>`;
+    view.panelLayer.prepend(el);
+  }
+  if (!el) return;
+  el.classList.toggle('hidden', !box || !view.game);
+  if (box) setBox(el, box);
+}
+
 // ---------- The scoreboard ----------
-// Everyone's pill at full size, yours first and then the rest in turn order, kept up to
-// date while it's open. The rows are copies of the pills on the table, so they look the
-// same and show the same marks, only with room for all of them.
-const SHEET_DROP = ['tier-short', 'tier-mini', 'tier-micro', 'compact', 'dd-off', 'askable', 'chosen'];
+// Everyone's pill at full size, kept up to date while it's open. Games with a score
+// (a view's scoreOf: higher is better) list the best first, numbered; the rest list you
+// first and then the others in turn order. The rows are copies of the pills on the
+// table, so they look the same and show the same marks, only with room for all of them.
+// From the slim bar it drops down from the top, the way it was pulled.
+const SHEET_DROP = ['tier-short', 'tier-mini', 'tier-micro', 'compact', 'dd-off', 'askable', 'chosen', 'dot'];
 const BOARD_DROP = new Set(['snap', 'my-turn', 'dd-typing', 'glide', 'asking', 'strip', 'board']);
 const SHEET_VARS = ['--head', '--inner', '--mini', '--smini'];
 let openSheet = null;
@@ -98,7 +139,7 @@ let openSheet = null;
 export function openScoreboard(view) {
   if (openSheet || !view.game) return;
   const layer = document.createElement('div');
-  layer.className = 'modal-backdrop top scoreboard-layer';
+  layer.className = `modal-backdrop top scoreboard-layer${view.root.classList.contains('slim') ? ' drop' : ''}`;
   const box = document.createElement('div');
   box.className = 'modal scoreboard';
   const head = document.createElement('div');
@@ -124,11 +165,20 @@ export function openScoreboard(view) {
       const val = view.root.style.getPropertyValue(v);
       if (val) list.style.setProperty(v, val);
     }
-    const order = view.panels.map((p, i) => ({ p, zi: view.zoneIndex(i) })).sort((a, b) => a.zi - b.zi);
-    list.replaceChildren(...order.map(({ p }) => {
+    const { state } = view.game;
+    const scored = typeof view.scoreOf === 'function';
+    const order = view.panels
+      .map((p, i) => ({ p, zi: view.zoneIndex(i), s: scored ? view.scoreOf(state.players[i], state) : 0 }))
+      .sort((a, b) => (scored && b.s !== a.s ? b.s - a.s : a.zi - b.zi));
+    // Numbered once the scores differ (1, 2, 2, 4 for a tie).
+    const ranked = scored && order.some((o) => o.s !== order[0].s);
+    // A pill folded into the slim bar comes back at its full height.
+    const full = view.geo?.bar ?? view.geo?.head;
+    list.replaceChildren(...order.map(({ p, s }) => {
       const row = p.el.cloneNode(true);
+      const dot = row.classList.contains('dot');
       row.classList.remove(...SHEET_DROP);
-      const h = p.el.style.height;
+      const h = dot && full ? `${full}px` : p.el.style.height;
       row.removeAttribute('style');
       for (const v of ['--c', '--prog']) {
         const val = p.el.style.getPropertyValue(v);
@@ -136,7 +186,15 @@ export function openScoreboard(view) {
       }
       if (h) row.style.height = h;
       row.removeAttribute('title');
-      return row;
+      row.removeAttribute('data-badge');
+      if (!ranked) return row;
+      const wrap = document.createElement('div');
+      wrap.className = 'sb-row';
+      const rank = document.createElement('span');
+      rank.className = 'sb-rank';
+      rank.textContent = String(1 + order.filter((o) => o.s > s).length);
+      wrap.append(rank, row);
+      return wrap;
     }));
   };
   let queued = 0;

@@ -8,7 +8,7 @@
 // offerWords was given; a guess goes to the 'guess' handler, which says whether it
 // was taken.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillStrip, pillWidth, mePill, markPresence } from './pill.js';
+import { pillHead, slimBar, placeSlim, pillWidth, mePill, markPresence } from './pill.js';
 import { WIDTH, HEIGHT, COLORS, SIZES, ERASER } from '../doodle/rules.js';
 import { wordFor } from '../ui/doodle.js';
 
@@ -533,7 +533,9 @@ export class DoodleView extends TableView {
     const band = this.typingBand();
     if (this.geo && !!band !== !!this.geo.typing) this.glide();
     const flat = !band && !portrait && small && w > h;
-    const { bars, bottom: oppBottom } = pillStrip({ k: flat ? k + 1 : k, x0, W, top, h: bar, gap, pw: pillW });
+    // The opponents as small avatars in one slim bar (a tap or a pull lists them in full);
+    // on a phone on its side, you're in the bar too.
+    const { bar: slim, dots: bars, bottom: oppBottom } = slimBar({ k: flat ? k + 1 : k, x0, W, top, small, gap });
     const bottom = h - (portrait ? ins.bottom + 6 : pad);
     const meY = flat ? oppBottom - head : oppBottom + gap;
     const wordH = small ? 34 : 42;
@@ -616,7 +618,7 @@ export class DoodleView extends TableView {
     const handTop = band ? band.y1 : wide || flat ? bottom : side.y;
     const hand = { x0, x1: x0 + W, top: handTop, h: h - handTop, cw: 0, visible: h - handTop };
     const spot = { x: w / 2, y: h / 2, w: 0 };
-    this.geo = { portrait, wide, flat, typing: !!band, head, bar, side: 0, lead: head, inner, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
+    this.geo = { portrait, wide, flat, typing: !!band, head, bar, side: 0, lead: head, inner, slim, panels: [me, ...bars], hand, paper, tools, sideBox: side, word, clock: clockBox, dock: band ? h - band.y1 : h - me.y, deck: spot, discard: spot, formH };
     document.body.classList.toggle('dd-typing', !!band);
     this.layoutKey = `doodle:${portrait ? 'tall' : 'wide'}:${n}`;
     this.root.style.setProperty('--head', `${head}px`);
@@ -628,7 +630,13 @@ export class DoodleView extends TableView {
     this.root.classList.toggle('dd-typing', !!band);
     this.root.classList.remove('bars');
     this.root.classList.add('strip');
+    this.root.classList.toggle('slim', !!slim);
     this.sizeCanvas();
+  }
+
+  // The list from the slim bar: most points first.
+  scoreOf(p) {
+    return p.score;
   }
 
   // The canvases' pixels match the screen's.
@@ -670,6 +678,7 @@ export class DoodleView extends TableView {
     if (!this.canDraw && this.pen) this.penUp();
     // Got it, or the turn's over: the table goes back to normal.
     if (this.geo?.typing && !this.canType) this.refit();
+    placeSlim(this, this.geo.typing ? null : this.geo.slim);
     state.players.forEach((p, i) => this.layoutPanel(p, i, this.zoneIndex(i)));
     this.layoutWord(state);
     this.layoutPaper(state);
@@ -695,6 +704,7 @@ export class DoodleView extends TableView {
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 220);
     panel.el.classList.toggle('wbar', !mine);
+    panel.el.classList.toggle('dot', !!r.dot);
     markPresence(panel.el, p, mine && !this.geo.flat ? Infinity : r.w);
     const live = state.phase === 'draw' || state.phase === 'pick';
     const reveal = state.phase === 'reveal';
