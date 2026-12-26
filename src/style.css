@@ -2755,6 +2755,12 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   box-shadow: 0 0 0 1.5px rgba(8, 12, 10, 0.9);
 }
 
+/* Pool's bar: your side's avatars, VS in the middle, then theirs. */
+.board.pool.slim .slim-bar { pointer-events: auto; }
+/* Pool's list: each side under its own heading. */
+.sb-section { margin: 6px 2px 0; color: var(--muted); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.sb-section:first-child { margin-top: 0; }
+
 /* From the slim bar the list drops down from the top, the way it was pulled. */
 .scoreboard-layer.drop { align-items: flex-start; padding-top: max(56px, env(safe-area-inset-top)); }
 .scoreboard-layer.drop > .modal { animation: sb-drop 0.28s var(--spring); }

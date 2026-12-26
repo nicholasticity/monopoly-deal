@@ -173,8 +173,8 @@ export function openScoreboard(view) {
     // Numbered once the scores differ (1, 2, 2, 4 for a tie).
     const ranked = scored && order.some((o) => o.s !== order[0].s);
     // A pill folded into the slim bar comes back at its full height.
-    const full = view.geo?.bar ?? view.geo?.head;
-    list.replaceChildren(...order.map(({ p, s }) => {
+    const full = view.geo?.pillH ?? view.geo?.bar ?? view.geo?.head;
+    const copy = (p) => {
       const row = p.el.cloneNode(true);
       const dot = row.classList.contains('dot');
       row.classList.remove(...SHEET_DROP);
@@ -187,6 +187,21 @@ export function openScoreboard(view) {
       if (h) row.style.height = h;
       row.removeAttribute('title');
       row.removeAttribute('data-badge');
+      return row;
+    };
+    // Games played in teams (Pool) list each side under its own heading.
+    const sections = view.sheetSections?.();
+    if (sections) {
+      list.replaceChildren(...sections.flatMap(({ label, ids }) => {
+        const head = document.createElement('div');
+        head.className = 'sb-section';
+        head.textContent = label;
+        return [head, ...ids.map((i) => view.panels[i]).filter(Boolean).map(copy)];
+      }));
+      return;
+    }
+    list.replaceChildren(...order.map(({ p, s }) => {
+      const row = copy(p);
       if (!ranked) return row;
       const wrap = document.createElement('div');
       wrap.className = 'sb-row';

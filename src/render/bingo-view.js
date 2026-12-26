@@ -161,11 +161,6 @@ export class BingoView extends TableView {
     this.root.classList.toggle('slim', !!slim);
   }
 
-  // The list from the slim bar: most letters first.
-  scoreOf(p) {
-    return letters(p.lines);
-  }
-
   // ---------- layout ----------
 
   layout() {
