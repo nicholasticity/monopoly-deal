@@ -226,7 +226,8 @@ export class TrickView extends TableView {
     // Judgement (kind 'judgement') wants the bid exactly, and has a dealer, not a den.
     const judgement = state.kind === 'judgement';
     const made = p.bid == null ? '' : (judgement ? exactBidState : bidState)(p.bid, p.won);
-    const pill = judgement ? '<span class="den-pill" title="The dealer bids last">Dealer</span>' : '<span class="den-pill" title="The den calls trumps and leads first">Den</span>';
+    // data-short: a narrow pill keeps it as a gold "D" at any player count.
+    const pill = judgement ? '<span class="den-pill" data-short="D" title="The dealer bids last">Dealer</span>' : '<span class="den-pill" data-short="D" title="The den calls trumps and leads first">Den</span>';
     const den = state.den === i ? pill : '';
     const chips = `<span class="chip score" title="Score">${p.score < 0 ? `−${-p.score}` : p.score}<small> pts</small></span><span class="chip key tricks ${made}" title="Tricks won / bid"><i class="mini-card"></i>${tricks}</span>`;
     const html = pillHead(p, { mine, extra: den, chips });
