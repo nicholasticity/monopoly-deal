@@ -200,9 +200,9 @@ export class BingoView extends TableView {
 
     markPresence(panel.el, p, mine ? Infinity : r.w);
     const lit = letters(p.lines);
-    // In the slim bar: a tick once they're ready, then how many letters they have.
+    // In the slim bar: a green ring once they're ready, then how many letters they have.
     const arranging = state.phase === 'arrange' || state.phase === 'setup';
-    const badge = !r.dot ? '' : arranging ? (p.ready ? '✓' : '') : lit ? String(lit) : '';
+    const badge = r.dot && !arranging && lit ? String(lit) : '';
     if (badge) panel.el.dataset.badge = badge;
     else delete panel.el.dataset.badge;
     panel.el.classList.toggle('ready', arranging && !!p.ready);

@@ -2740,21 +2740,20 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.slim .seat-panel.dot[data-badge]::after {
   content: attr(data-badge);
   position: absolute;
-  right: -5px;
-  bottom: -4px;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  border-radius: 7px;
+  right: -4px;
+  bottom: -3px;
+  min-width: 11px;
+  height: 11px;
+  padding: 0 2px;
+  border-radius: 6px;
   background: var(--gold);
   color: #1a1406;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
-  line-height: 13px;
+  line-height: 11px;
   text-align: center;
   box-shadow: 0 0 0 1.5px rgba(8, 12, 10, 0.9);
 }
-.board.slim .seat-panel.dot.ready[data-badge]::after { background: #5fd68a; }
 
 /* From the slim bar the list drops down from the top, the way it was pulled. */
 .scoreboard-layer.drop { align-items: flex-start; padding-top: max(56px, env(safe-area-inset-top)); }
