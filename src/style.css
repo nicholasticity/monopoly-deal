@@ -2657,6 +2657,15 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.pills .seat-panel.tier-micro .avatar { width: calc(var(--head) - 11px); height: calc(var(--head) - 11px); font-size: calc(var(--head) * 0.34); }
 .board.pills .seat-panel.tier-micro .chip { padding: 0; background: none; box-shadow: none; font-size: 0.66rem; }
 .board.pills .seat-panel.tier-micro .chip .mini-card { display: none; }
+/* The taller Wordle and Sudoku pills, that narrow: rounder corners than a capsule's so
+   the grid isn't cut by the curve, a small avatar, and Sudoku's grid left to the pill's
+   fill. */
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) { border-radius: 14px; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) { justify-content: center; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) .seat-head { flex: none; gap: 0; padding: 0; }
+.board.pills .seat-panel.tier-micro:is(.wbar, .sbar) .avatar { width: 17px; height: 17px; font-size: 0.6rem; }
+.board.pills .seat-panel.tier-micro.wbar .wmini { margin: 0 0 0 4px; }
+.board.pills .seat-panel.tier-micro.sbar .smini { display: none; }
 /* Got it (Doodle, Wordle, Sudoku): a green rim, which still shows on a pill too narrow
    for the mark; out of guesses or mistakes: dimmed. */
 :where(.board.strip) .seat-panel.got:not(.active):not(.winner) {
