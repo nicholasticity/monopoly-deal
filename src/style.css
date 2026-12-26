@@ -2662,9 +2662,9 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
 }
 .board.pills .seat-panel:is(.tier-short, .tier-mini) .den-pill[data-short]::before { content: attr(data-short); font-size: 9px; line-height: 1; }
-.board.pills .seat-panel.tier-mini .den-pill[data-short] { position: absolute; top: 0; left: calc(var(--head) - 12px); }
-.board.pills .seat-panel.tier-micro .den-pill[data-short] { left: calc(var(--head) - 15px); width: 13px; height: 13px; }
-.board.pills .seat-panel.tier-micro .den-pill[data-short]::before { font-size: 8px; }
+.board.pills .seat-panel.tier-mini .den-pill[data-short] { position: absolute; top: 0; left: calc(var(--head) - 15px); }
+.board.pills .seat-panel.tier-micro .den-pill[data-short] { left: calc(var(--head) - 18px); width: 12px; height: 12px; }
+.board.pills .seat-panel.tier-micro .den-pill[data-short]::before { font-size: 7.5px; }
 .board.pills .seat-panel.tier-mini :is(.seat-name, .mic, .chip:not(.key)) { display: none; }
 .board.pills .seat-panel:is(.tier-short, .tier-mini) .seat-head { gap: 4px; }
 .board.pills .seat-panel.tier-mini .seat-head { padding: 0 3px; }
