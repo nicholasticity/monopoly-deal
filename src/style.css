@@ -2755,8 +2755,9 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   box-shadow: 0 0 0 1.5px rgba(8, 12, 10, 0.9);
 }
 
-/* Pool's bar: your side's avatars, VS in the middle, then theirs. */
+/* Pool: a bar per side, yours on top, its avatars then its balls; the side to shoot is lit. */
 .board.pool.slim .slim-bar { pointer-events: auto; }
+.board.pool.slim .slim-bar.on { border-color: rgba(255, 215, 94, 0.45); }
 /* Pool's list: each side under its own heading. */
 .sb-section { margin: 6px 2px 0; color: var(--muted); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .sb-section:first-child { margin-top: 0; }
