@@ -2755,9 +2755,22 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   box-shadow: 0 0 0 1.5px rgba(8, 12, 10, 0.9);
 }
 
-/* Pool: a bar per side, yours on top, its avatars then its balls; the side to shoot is lit. */
+/* Pool: a box per side, side by side with VS between; avatars over balls; the side to
+   shoot is lit. The VS (with a chevron under it) opens the list too. */
 .board.pool.slim .slim-bar { pointer-events: auto; }
+.board.pool.slim .slim-bar.pool-box { border-radius: 16px; padding: 0; }
 .board.pool.slim .slim-bar.on { border-color: rgba(255, 215, 94, 0.45); }
+.board.pool.slim .slim-bar.pool-vs {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.board.pool.slim .pool-vs .slim-chev svg.i { width: 12px; height: 12px; }
 /* Pool's list: each side under its own heading. */
 .sb-section { margin: 6px 2px 0; color: var(--muted); font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .sb-section:first-child { margin-top: 0; }
