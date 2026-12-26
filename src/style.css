@@ -2653,6 +2653,10 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.pills .seat-panel.tier-mini .chips { gap: 2px; }
 .board.pills .seat-panel.tier-mini .chip { padding: 0 5px; font-size: 0.64rem; letter-spacing: -0.01em; }
 .board.pills .seat-panel.tier-mini .chip .mini-card { margin-right: 2px; }
+.board.pills .seat-panel.tier-micro .seat-head { gap: 2px; padding: 0 5px 0 2px; }
+.board.pills .seat-panel.tier-micro .avatar { width: calc(var(--head) - 11px); height: calc(var(--head) - 11px); font-size: calc(var(--head) * 0.34); }
+.board.pills .seat-panel.tier-micro .chip { padding: 0; background: none; box-shadow: none; font-size: 0.66rem; }
+.board.pills .seat-panel.tier-micro .chip .mini-card { display: none; }
 /* Got it (Doodle, Wordle, Sudoku): a green rim, which still shows on a pill too narrow
    for the mark; out of guesses or mistakes: dimmed. */
 :where(.board.strip) .seat-panel.got:not(.active):not(.winner) {
@@ -2673,6 +2677,8 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.bingo .seat-panel.tier-mini .chip.ready.on::after { content: '✓'; }
 /* Literature: the team as a dot in its colour. */
 .board.pills .seat-panel.tier-mini .lit-team-chip { width: 10px; height: 10px; padding: 0; font-size: 0; }
+.board.pills .seat-panel.tier-mini .lit-team-chip.t0 { background: #8a6a12; }
+.board.pills .seat-panel.tier-mini .lit-team-chip.t1 { background: #1d3f86; }
 
 /* The scoreboard: every pill at full size, yours first. */
 .modal.scoreboard { width: min(440px, 94vw); }

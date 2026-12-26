@@ -81,13 +81,15 @@ export function markTier(el, w) {
   const tier = pillTier(w);
   el.classList.toggle('tier-short', tier === 'short');
   el.classList.toggle('tier-mini', tier === 'mini');
+  // Eight players on a narrow phone: a smaller avatar, and the key chip as bare text.
+  el.classList.toggle('tier-micro', w < 62);
 }
 
 // ---------- The scoreboard ----------
 // Everyone's pill at full size, yours first and then the rest in turn order, kept up to
 // date while it's open. The rows are copies of the pills on the table, so they look the
 // same and show the same marks, only with room for all of them.
-const SHEET_DROP = ['tier-short', 'tier-mini', 'compact', 'dd-off', 'askable', 'chosen'];
+const SHEET_DROP = ['tier-short', 'tier-mini', 'tier-micro', 'compact', 'dd-off', 'askable', 'chosen'];
 const BOARD_DROP = new Set(['snap', 'my-turn', 'dd-typing', 'glide', 'asking', 'strip', 'board']);
 const SHEET_VARS = ['--head', '--inner', '--mini', '--smini'];
 let openSheet = null;
