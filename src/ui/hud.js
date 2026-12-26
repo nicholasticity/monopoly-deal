@@ -15,6 +15,8 @@ import { LEVELS, DEFAULT_LEVEL, MAX_MISTAKES } from '../sudoku/rules.js';
 import { BOT_LEVELS, DEFAULT_BOT_LEVEL } from '../pool/ai.js';
 import { teamSizes } from '../pool/rules.js';
 import { sound } from './sound.js';
+import { openFaceBuilder, faceDisc } from './face-builder.js';
+import { myFace, saveMyFace } from '../render/face.js';
 import { icon } from './icons.js';
 import { morph } from './motion.js';
 
@@ -945,7 +947,7 @@ export class Hud {
         <p class="tagline">${esc(GAMES[this.game].tagline)}</p>
         <p class="note warn" id="opt-notice"></p>
         <div class="seg mode" id="opt-mode"><button data-v="solo">${icon('bot')}Vs computer</button><button data-v="online">${icon('globe')}Online with friends</button></div>
-        <label>Your name <input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></label>
+        <div class="name-row"><label for="opt-name">Your name</label><span class="name-box"><button type="button" class="face-btn" id="opt-face" title="Change your character" aria-label="Change your character"></button><input id="opt-name" maxlength="16" placeholder="Your name" autocomplete="nickname"></span></div>
         <div class="opt-row" id="opt-deck-row"><span>Cards</span><div class="seg" id="opt-deck">${Object.entries(DECK_STYLES).map(([k, d]) => `<button data-v="${k}" class="${k === deckStyle() ? 'on' : ''}">${d.name}</button>`).join('')}</div></div>
         <div class="start-solo">
           <div class="opt-row" id="opt-pool-row"><span>Game</span><div class="seg" id="opt-pool">${Object.entries(POOL_GAMES).map(([k, r]) => `<button data-v="${k}" class="${k === poolRules ? 'on' : ''}">${r.name}</button>`).join('')}</div></div>
@@ -1039,6 +1041,15 @@ export class Hud {
       });
       const mode = seg('#opt-mode');
       const nameInput = $b('#opt-name');
+      // Your character: tap it to open the builder.
+      const faceBtn = $b('#opt-face');
+      const showFace = () => { faceBtn.innerHTML = `${faceDisc(myFace(), 0)}<i class="face-edit">${icon('edit')}</i>`; };
+      showFace();
+      faceBtn.addEventListener('click', async () => {
+        const f = await openFaceBuilder(myFace());
+        if (f) saveMyFace(f);
+        showFace();
+      });
       const codeInput = $b('#opt-code');
       const errorEl = $b('#opt-error');
       nameInput.value = defaults.name ?? '';

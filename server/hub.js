@@ -117,7 +117,7 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
       if (conn.member) conn.room.leave(conn.member);
       const clientId = typeof msg.clientId === 'string' ? msg.clientId.slice(0, 64) : '';
       if (!clientId) return conn.send({ type: 'error', message: 'Missing client id.', fatal: true });
-      const result = room.join(conn, clientId, msg.name);
+      const result = room.join(conn, clientId, msg.name, msg.face);
       if (typeof result === 'string') conn.send({ type: 'error', message: result, fatal: true });
     };
 
@@ -182,6 +182,7 @@ export function attachGameServer(httpServer, { path = '/ws', log = console.log, 
           case 'start': return room.start(member);
           case 'stop': return room.stop(member);
           case 'voice': return room.setVoice(member, msg.on, msg.muted);
+          case 'face': return room.setFace(member, msg.face);
           case 'rtc': return room.relay(member, msg.to, msg.data);
           case 'aim': return room.relayAim(member, msg);
           case 'doodle': return room.drawDoodle(member, msg);

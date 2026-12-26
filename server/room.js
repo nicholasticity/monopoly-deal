@@ -34,6 +34,7 @@ import { DoodleGame } from '../src/doodle/engine.js';
 import { DoodleAI } from '../src/doodle/ai.js';
 import { DRAW_SECONDS, PICK_SECONDS, LAP_COUNTS, DEFAULT_LAPS } from '../src/doodle/rules.js';
 import { STACKS, DEFAULT_STACK, BLINDS, DEFAULT_BLINDS, blindsKey } from '../src/poker/rules.js';
+import { cleanFace, faceKey, randomFace, botFace } from '../src/game/faces.js';
 import { GAMES, DEFAULT_GAME, BOT_NAMES, MAX_PLAYERS, TIMEOUTS, botDelay, paceFor, maxFor, POOL_RULES } from '../src/game/settings.js';
 import { Viewer } from './viewer.js';
 import { videoId, QUEUE_MAX } from '../src/net/youtube.js';
@@ -155,9 +156,11 @@ export class Room {
   }
 
   // Returns the member, or an error string.
-  join(conn, clientId, rawName) {
+  join(conn, clientId, rawName, rawFace) {
+    const face = cleanFace(rawFace);
     const existing = this.members.find((m) => m.clientId === clientId && m.kind === 'human' && !m.left);
     if (existing) {
+      if (face) existing.face = face;
       this.attach(existing, conn);
       return existing;
     }
@@ -167,6 +170,7 @@ export class Room {
     const claim = this.members.find((m) => m.kind === 'human' && !m.left && !m.conn && m.name.toLowerCase() === name.toLowerCase());
     if (claim) {
       claim.clientId = clientId;
+      if (face) claim.face = face;
       this.attach(claim, conn);
       return claim;
     }
@@ -182,6 +186,7 @@ export class Room {
       clientId,
       kind: 'human',
       name: this.uniqueName(name),
+      face: face ?? faceKey(randomFace()),
       conn: null,
       seat: -1,
       away: false,
@@ -319,7 +324,7 @@ export class Room {
     if (!this.isHost(m) || this.status !== 'lobby' || this.members.length >= maxFor(this.kind, this.poolRules)) return;
     const used = new Set(this.members.map((x) => x.name));
     const name = BOT_NAMES.find((n) => !used.has(n)) || this.uniqueName('Bot');
-    this.members.push({ id: ++this.seq, kind: 'bot', name, seat: -1, away: false, left: false });
+    this.members.push({ id: ++this.seq, kind: 'bot', name, face: faceKey(botFace(name)), seat: -1, away: false, left: false });
     this.broadcastRoom();
   }
 
@@ -542,6 +547,14 @@ export class Room {
 
   // ---------- voice chat ----------
 
+  // A player's character: changed any time; the table shows it from the next game.
+  setFace(m, raw) {
+    const face = cleanFace(raw);
+    if (!face || m.face === face) return;
+    m.face = face;
+    this.broadcastRoom();
+  }
+
   setVoice(m, on, muted) {
     const voice = on ? (muted ? 'muted' : 'on') : null;
     if (m.voice === voice) return;
@@ -609,7 +622,7 @@ export class Room {
     while (this.members.length < target) {
       const used = new Set(this.members.map((x) => x.name));
       const name = BOT_NAMES.find((n) => !used.has(n)) || this.uniqueName('Bot');
-      this.members.push({ id: ++this.seq, kind: 'bot', name, seat: -1, away: false, left: false });
+      this.members.push({ id: ++this.seq, kind: 'bot', name, face: faceKey(botFace(name)), seat: -1, away: false, left: false });
     }
   }
 
@@ -742,7 +755,7 @@ export class Room {
   // still waiting on this player, so the client can drop a stale prompt.
   sendGame(m) {
     const seats = this.members.filter((x) => x.seat >= 0).sort((a, b) => a.seat - b.seat);
-    m.conn?.send({ type: 'game', kind: this.kind, gameNo: this.gameNo, you: m.seat, reqId: m.pending?.id ?? null, seats: seats.map((s) => ({ id: s.id, name: s.name })) });
+    m.conn?.send({ type: 'game', kind: this.kind, gameNo: this.gameNo, you: m.seat, reqId: m.pending?.id ?? null, seats: seats.map((s) => ({ id: s.id, name: s.name, face: s.face ?? null })) });
   }
 
   sendState(m) {
@@ -886,6 +899,7 @@ export class Room {
       members: this.members.map((m) => ({
         id: m.id,
         name: m.name,
+        face: m.face ?? null,
         kind: m.kind,
         connected: m.kind === 'bot' || !!m.conn,
         away: m.away,

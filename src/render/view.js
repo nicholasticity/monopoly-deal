@@ -3,6 +3,7 @@
 import { cardImageURL, loadCardImage, isFlipped } from './textures.js';
 import * as R from '../game/rules.js';
 import { openScoreboard, closeScoreboard } from './pill.js';
+import { SEAT_COLOURS, faceSVG, faceOf } from './face.js';
 
 // Card elements are this size (px) and scaled to wherever they sit.
 const W0 = 200;
@@ -31,7 +32,8 @@ const SHORT_BAR = 100;
 // How long a card takes to glide to a new spot (must match .card in style.css).
 const MOVE_MS = 450;
 // One per seat, for up to eight players.
-const AVATARS = ['#f5b83d', '#4fb3ff', '#ff6b8b', '#5fd68a', '#b48cff', '#ff9a3c', '#35d0c4', '#c6e35a'];
+// Seat colours, by seat: each game sets them from the players' faces (face.js).
+const AVATARS = SEAT_COLOURS;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -572,10 +574,9 @@ export class TableView {
     const on = state.current === i && !(mine && p.isHuman) ? R.playNumber(state) : 0;
     const play = on ? `<span class="chip play" title="Play ${on} of ${R.PLAYS_PER_TURN} this turn">Play ${on}/${R.PLAYS_PER_TURN}</span>` : '';
     const tag = p.tag ? `<span class="tag">${p.tag}</span>` : '';
-    const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
     const bills = p.bank.map((c) => c.value).sort((a, b) => b - a);
     const bankTitle = bills.length ? `Bank: ${bills.map((v) => `$${v}M`).join(' + ')}` : 'Bank';
-    const html = `<span class="avatar">${esc(initial)}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${play}<span class="chip money" title="${bankTitle}">$${R.bankTotal(p)}M</span><span class="chip sets" title="Complete sets">${pips}</span>${hand}</span>`;
+    const html = `<span class="avatar">${faceSVG(faceOf(p))}</span><span class="seat-name">${tag}${esc(p.name)}</span><span class="mic"></span>${you}<span class="chips">${play}<span class="chip money" title="${bankTitle}">$${R.bankTotal(p)}M</span><span class="chip sets" title="Complete sets">${pips}</span>${hand}</span>`;
     if (html !== panel.html) {
       panel.head.innerHTML = html;
       panel.html = html;

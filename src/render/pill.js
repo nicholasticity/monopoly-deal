@@ -4,6 +4,7 @@
 
 import { esc, setBox } from './view.js';
 import { icon } from '../ui/icons.js';
+import { faceSVG, faceOf } from './face.js';
 
 // Online seats: who's a bot, gone, offline or away (online.js sets p.tag).
 const PRESENCE = { '🤖': 'bot', '🚪': 'left', '📴': 'offline', '💤': 'away' };
@@ -11,15 +12,14 @@ const PRESENCE_TITLE = { bot: 'A bot is playing this seat', left: 'Left the game
 
 export const presenceOf = (p) => PRESENCE[p.tag] ?? '';
 
-// The inside of a pill: the avatar (with a badge for an online seat's state), the name
+// The inside of a pill: the avatar (their face, with a badge for an online seat's state), the name
 // on one line, the mic in voice chat, a You mark on yours, `extra` (marks such as Den
 // or Dealer) and the chips on the right.
 export function pillHead(p, { mine = false, extra = '', chips = '' } = {}) {
   const st = presenceOf(p);
   const badge = st ? `<i class="presence ${st}" title="${PRESENCE_TITLE[st]}"></i>` : '';
   const you = mine && p.isHuman && p.name.trim().toLowerCase() !== 'you' ? '<span class="you">You</span>' : '';
-  const initial = [...p.name.trim()][0]?.toUpperCase() ?? '?';
-  return `<span class="avatar">${esc(initial)}${badge}</span><span class="seat-name">${esc(p.name)}</span><span class="mic"></span>${you}${extra}<span class="chips">${chips}</span>`;
+  return `<span class="avatar">${faceSVG(faceOf(p))}${badge}</span><span class="seat-name">${esc(p.name)}</span><span class="mic"></span>${you}${extra}<span class="chips">${chips}</span>`;
 }
 
 // The pill's own classes for an online seat's state (dimmed when gone or offline).
