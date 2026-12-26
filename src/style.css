@@ -2640,13 +2640,13 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 
 /* ---------- One row of pills ----------
    The opponents' pills share one row (src/render/pill.js pillStrip), so the game keeps
-   the same room at any player count. Narrow pills show less: .tier-short drops the
-   name's neighbours to the chips a game marks .key (and its score); .tier-mini drops the
+   the same room at any player count. Narrow pills show less: .tier-short keeps the name
+   and only the chips a game marks .key; .tier-mini drops the
    name too, leaving the avatar and the key chips. A tap on any pill opens the
    scoreboard with everything in full. */
 .board.strip .seat-panel { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.you, .den-pill:not(.key), .chip small) { display: none; }
-.board.pills .seat-panel.tier-short .chip:not(.key):not(.score) { display: none; }
+.board.pills .seat-panel.tier-short .chip:not(.key) { display: none; }
 .board.pills .seat-panel.tier-mini :is(.seat-name, .mic, .chip:not(.key)) { display: none; }
 .board.pills .seat-panel:is(.tier-short, .tier-mini) .seat-head { gap: 4px; }
 .board.pills .seat-panel.tier-mini .seat-head { padding: 0 3px; }
@@ -2678,12 +2678,14 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
 .board.pills .seat-panel.tier-short :is(.wmini, .smini) { margin-right: 10px; }
 .board.pills .seat-panel.tier-mini :is(.wmini, .smini) { margin-right: 7px; }
 .board.sudoku.pills .seat-panel.tier-mini .chip.sprog { display: none; }
+.board.wordle .seat-panel.tier-mini .chips { display: none; }
 /* Bingo: only the letters already won, so B-I-N-G-O fits a narrow pill as it fills. */
 .board.bingo .seat-panel.tier-mini .chip.word i:not(.on) { display: none; }
 .board.bingo .seat-panel.tier-mini .chip.word:not(:has(i.on)) { display: none; }
-.board.bingo .seat-panel.tier-mini .chip.ready { font-size: 0; }
-.board.bingo .seat-panel.tier-mini .chip.ready::after { content: '…'; font-size: 0.7rem; }
-.board.bingo .seat-panel.tier-mini .chip.ready.on::after { content: '✓'; }
+/* Opponents still arranging (…) or ready (✓): just the mark on any but a wide pill. */
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready { font-size: 0; }
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready::after { content: '…'; font-size: 0.74rem; }
+.board.bingo .seat-panel:is(.compact, .tier-mini):not(.me) .chip.ready.on::after { content: '✓'; }
 /* Literature: the team as a dot in its colour. */
 .board.pills .seat-panel.tier-mini .lit-team-chip { width: 10px; height: 10px; padding: 0; font-size: 0; }
 .board.pills .seat-panel.tier-mini .lit-team-chip.t0 { background: #8a6a12; }

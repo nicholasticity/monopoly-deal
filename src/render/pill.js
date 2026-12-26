@@ -74,15 +74,16 @@ export function pillStrip({ k, x0, W, top, h, gap, pw }) {
 }
 
 // How much a pill this wide shows: 'full', 'short' (name and the key chips) or 'mini'
-// (avatar and the key chips). A game marks its key chips with the class "key".
-export const pillTier = (w) => (w >= 150 ? 'full' : w >= 100 ? 'short' : 'mini');
+// (avatar and the key chips). Under 66px ('micro') the avatar shrinks and the key chip
+// loses its background. A game marks its key chips with the class "key".
+export const pillTier = (w) => (w >= 170 ? 'full' : w >= 100 ? 'short' : 'mini');
 
 export function markTier(el, w) {
   const tier = pillTier(w);
   el.classList.toggle('tier-short', tier === 'short');
   el.classList.toggle('tier-mini', tier === 'mini');
   // Eight players on a narrow phone: a smaller avatar, and the key chip as bare text.
-  el.classList.toggle('tier-micro', w < 62);
+  el.classList.toggle('tier-micro', w < 66);
 }
 
 // ---------- The scoreboard ----------

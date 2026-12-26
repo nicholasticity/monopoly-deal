@@ -289,7 +289,7 @@ export class WordleView extends TableView {
     panel.el.classList.toggle('done', !p.solved && live && !!p.done);
     const how = p.solved ? '<span class="chip got">✓ Got it</span>' : live && p.done ? '<span class="chip out">✗ Out</span>' : '';
     const clockChip = mine ? '<span class="chip wclock"></span>' : '';
-    const score = `<span class="chip score" title="Words won">★ ${p.score}</span>`;
+    const score = `<span class="chip score key" title="Words won">★ ${p.score}</span>`;
     const html = pillHead(p, { mine, chips: `${how}${clockChip}${score}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;
