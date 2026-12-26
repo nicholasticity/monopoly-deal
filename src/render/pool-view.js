@@ -543,11 +543,12 @@ export class PoolView extends TableView {
     };
     this.sides = [mine, 1 - mine].map((team, k) => {
       const bar = tappable(div('slim-bar pool-box', this.cardsEl));
+      bar.innerHTML = `<span class="slim-chev">${icon('next')}</span>`;
       const strip = div(`pool-strip ${k ? 'right' : 'left'}`, this.cardsEl);
       return { team, k, bar, strip, key: '' };
     });
     this.vsEl = tappable(div('slim-bar pool-vs', this.cardsEl));
-    this.vsEl.innerHTML = `<b>VS</b><span class="slim-chev">${icon('next')}</span>`;
+    this.vsEl.innerHTML = '<b>VS</b>';
     this.panels = players.map((p, i) => {
       const el = div('seat-panel', this.cardsEl);
       el.style.setProperty('--c', colorOf(i));
@@ -829,10 +830,12 @@ export class PoolView extends TableView {
     for (const s of this.sides) {
       const bx = s.k ? pw + vsW + 2 * gap : 0;
       setBox(s.bar, { x: bx, y: 0, w: pw, h: boxH });
+      // The box's down arrow sits at the right end of its avatar row.
+      s.bar.style.paddingTop = `${inner + (dot - 14) / 2}px`;
       s.bar.classList.toggle('on', live && state.players[state.current]?.team === s.team);
       const members = state.players.filter((p) => p.team === s.team);
       const n = members.length;
-      const g = n > 1 ? Math.max(2, Math.min(dotGap, (pw - 12 - n * dot) / (n - 1))) : 0;
+      const g = n > 1 ? Math.max(2, Math.min(dotGap, (pw - 48 - n * dot) / (n - 1))) : 0;
       const x0 = bx + (pw - n * dot - (n - 1) * g) / 2;
       members.forEach((p, j) => {
         const panel = this.panels[p.id];
