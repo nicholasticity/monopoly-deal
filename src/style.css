@@ -2777,7 +2777,7 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   touch-action: auto;
 }
 .sb-list .seat-panel { position: relative; flex: none; width: 100%; height: var(--head); cursor: default; transition: none; }
-.sb-list .seat-panel.wbar, .sb-list .seat-panel.sbar { min-height: 44px; }
+.sb-list.wordle .seat-panel.wbar, .sb-list.sudoku .seat-panel.sbar { min-height: 44px; }
 
 
 /* ---------- phones: a thumb-sized top bar ---------- */
