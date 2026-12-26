@@ -176,7 +176,7 @@ export class LeastCountView extends TrickView {
     panel.el.classList.toggle('compact', r.w < 240);
 
     markPresence(panel.el, p, mine ? Infinity : r.w);
-    const dealer = state.dealer === i && state.phase !== 'over' ? '<span class="den-pill" title="Deals this round">Dealer</span>' : '';
+    const dealer = state.dealer === i && state.phase !== 'over' ? '<span class="den-pill key" data-short="D" title="Deals this round">Dealer</span>' : '';
     const open = OPEN.has(state.phase);
     const called = state.caller === i && open ? `<span class="den-pill lc-called${state.caught ? ' caught' : ''}">${state.caught ? 'Caught' : 'Show'}</span>` : '';
     // Your own hand's worth while you play; everyone's once a Show lays them out.
