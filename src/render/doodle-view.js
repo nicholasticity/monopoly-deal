@@ -746,6 +746,7 @@ export class DoodleView extends TableView {
   layoutPaper(state) {
     setBox(this.paperEl, this.geo.paper);
     this.paperEl.classList.toggle('pen', this.canDraw);
+    this.paintCursor();
     const { ink } = state;
     const key = `${state.turn}:${ink.strokes.length}:${ink.points}:${this.canvas.width}`;
     if (key !== this.inkKey) {
@@ -785,7 +786,28 @@ export class DoodleView extends TableView {
     for (const b of this.overEl.querySelectorAll('button[data-i]')) b.addEventListener('click', () => this.pickFn?.(Number(b.dataset.i)));
   }
 
+  // While you draw, the pointer over the canvas is the pen's own dot: its colour and its
+  // size on screen, ringed in white and dark so it shows on any ink (as drawing games
+  // and paint apps do). The rubber is a hollow ring.
+  paintCursor() {
+    if (!this.canDraw) {
+      if (this.cursorKey) this.paperEl.style.cursor = this.cursorKey = '';
+      return;
+    }
+    const d = Math.round(clamp((SIZES[this.penSize] ?? SIZES[0]) * (this.scale ?? 1), 4, 96));
+    const key = `${this.color}:${d}`;
+    if (key === this.cursorKey) return;
+    this.cursorKey = key;
+    const size = d + 6;
+    const c = size / 2;
+    const r = d / 2;
+    const fill = this.color === ERASER ? 'none' : COLORS[this.color];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${c}" cy="${c}" r="${r + 1.5}" fill="none" stroke="#000" stroke-opacity="0.7" stroke-width="1.5"/><circle cx="${c}" cy="${c}" r="${r}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>${d < 10 ? '' : `<circle cx="${c}" cy="${c}" r="1" fill="#fff"/><circle cx="${c}" cy="${c}" r="1.6" fill="none" stroke="#000" stroke-opacity="0.6" stroke-width="0.6"/>`}</svg>`;
+    this.paperEl.style.cursor = `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${Math.round(c)} ${Math.round(c)}, crosshair`;
+  }
+
   layoutTools() {
+    this.paintCursor();
     if (!this.geo) return;
     const on = !!this.game && this.canDraw && !this.geo.typing;
     this.toolsEl.classList.toggle('hidden', !on);
