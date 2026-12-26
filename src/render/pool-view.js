@@ -646,12 +646,15 @@ export class PoolView extends TableView {
     this.root.classList.toggle('slim', slim);
   }
 
-  // The list from the slim bar: each side under its own heading, yours first.
-  sheetSections() {
+  // The list from the slim bar: a side's box (or one of its avatars) lists just that
+  // side; the VS lists both, each under its own heading, yours first.
+  sheetSections(from) {
     if (!this.game || !this.sides) return null;
     const { state } = this.game;
     const names = { solids: 'Solids', stripes: 'Stripes' };
-    return this.sides.map((s) => {
+    const panel = this.panels.findIndex((p) => p.el === from);
+    const team = panel >= 0 ? state.players[panel]?.team : this.sides.find((s) => s.bar === from)?.team;
+    return this.sides.filter((s) => team === undefined || s.team === team).map((s) => {
       const group = names[state.groups[s.team]];
       const label = `${s.k ? 'Other side' : 'Your side'}${group ? ` · ${group}` : ''}`;
       return { label, ids: state.players.filter((p) => p.team === s.team).map((p) => p.id) };

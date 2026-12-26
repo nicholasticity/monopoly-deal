@@ -136,7 +136,8 @@ const BOARD_DROP = new Set(['snap', 'my-turn', 'dd-typing', 'glide', 'asking', '
 const SHEET_VARS = ['--head', '--inner', '--mini', '--smini'];
 let openSheet = null;
 
-export function openScoreboard(view) {
+// from: what was tapped or pulled, so a game in teams can list just that side.
+export function openScoreboard(view, from = null) {
   if (openSheet || !view.game) return;
   const layer = document.createElement('div');
   layer.className = `modal-backdrop top scoreboard-layer${view.root.classList.contains('slim') ? ' drop' : ''}`;
@@ -190,7 +191,14 @@ export function openScoreboard(view) {
       return row;
     };
     // Games played in teams (Pool) list each side under its own heading.
-    const sections = view.sheetSections?.();
+    const sections = view.sheetSections?.(from);
+    if (sections?.length === 1) {
+      // One side's box: just that team, its name as the title.
+      const { label, ids } = sections[0];
+      title.textContent = `${label} · ${ids.length}`;
+      list.replaceChildren(...ids.map((i) => view.panels[i]).filter(Boolean).map(copy));
+      return;
+    }
     if (sections) {
       list.replaceChildren(...sections.flatMap(({ label, ids }) => {
         const head = document.createElement('div');
