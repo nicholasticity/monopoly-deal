@@ -6,7 +6,7 @@
 // 'submit' handler (the human controller), which says whether it took it; the engine's
 // answer (in, or a mistake) comes back in the state. Pencil notes stay in this browser.
 import { TableView, AVATARS, div, setBox, clamp, r1, esc } from './view.js';
-import { pillHead, pillRows, pillWidth, markPresence } from './pill.js';
+import { pillHead, pillStrip, pillWidth, markPresence } from './pill.js';
 import { CELLS, PEERS, MAX_MISTAKES, rowOf, colOf, boxOf } from '../sudoku/rules.js';
 import { clock } from '../sudoku/engine.js';
 
@@ -190,7 +190,7 @@ export class SudokuView extends TableView {
 
   // ---------- geometry ----------
 
-  // Opponents' bars across the top (two to a row on tall screens), then your bar over
+  // Opponents' bars in one row across the top, then your bar over
   // your grid. The number pad goes under the grid on tall screens (one row of numbers)
   // and beside it on wide ones (three rows), whichever leaves the grid bigger.
   fit() {
@@ -214,7 +214,7 @@ export class SudokuView extends TableView {
     // One width for every pill, yours included: a little wider here, for the counts and
     // the tiny grid.
     const pillW = Math.min(small ? (W - gap) / 2 : W, pillWidth(small, W) + 26);
-    const { bars, bottom: oppBottom } = pillRows({ k, x0, W, top, h: bar, gap, pw: pillW });
+    const { bars, bottom: oppBottom } = pillStrip({ k, x0, W, top, h: bar, gap, pw: pillW });
     const meTop = oppBottom + gap;
     const boardTop = meTop + head + gap;
     const below = portrait ? ins.bottom + 4 : 0;
@@ -261,6 +261,7 @@ export class SudokuView extends TableView {
     this.root.style.setProperty('--smini', `${Math.max(2, Math.floor((bar - 10 - 8) / 9))}px`);
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
   }
 
   // ---------- layout ----------
@@ -335,12 +336,14 @@ export class SudokuView extends TableView {
     panel.el.classList.toggle('compact', r.w < 240);
     panel.el.classList.toggle('sbar', !mine);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
+    panel.el.classList.toggle('got', !!p.solved);
+    panel.el.classList.toggle('done', !p.solved && !!p.done);
     const status = p.solved ? '<span class="chip got">✓ Done</span>' : p.done ? '<span class="chip out">✗ Out</span>' : '';
     // Same count as everyone else (cells filled of the cells that started empty). Yours
     // is on your own pill and updates whenever the state does.
     const progress = state.phase !== 'setup' && !p.solved
-      ? `<span class="chip sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
+      ? `<span class="chip key sprog" title="Cells filled">${p.filled}/${state.empty}</span>`
       : '';
     const limit = state.limited ? `/${MAX_MISTAKES}` : '';
     const mistakes = state.phase === 'setup' ? '' : `<span class="chip smiss${p.mistakes ? ' some' : ''}" title="Mistakes">✕ ${p.mistakes}${mine ? limit : ''}</span>`;

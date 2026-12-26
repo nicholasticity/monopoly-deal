@@ -2638,6 +2638,58 @@ body.dd-typing #topbar, body.dd-typing #status, body.dd-typing #turn-controls { 
   pointer-events: none;
 }
 
+/* ---------- One row of pills ----------
+   The opponents' pills share one row (src/render/pill.js pillStrip), so the game keeps
+   the same room at any player count. Narrow pills show less: .tier-short drops the
+   name's neighbours to the chips a game marks .key (and its score); .tier-mini drops the
+   name too, leaving the avatar and the key chips. A tap on any pill opens the
+   scoreboard with everything in full. */
+.board.strip .seat-panel { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.you, .den-pill:not(.key), .chip small) { display: none; }
+.board.pills .seat-panel.tier-short .chip:not(.key):not(.score) { display: none; }
+.board.pills .seat-panel.tier-mini :is(.seat-name, .mic, .chip:not(.key)) { display: none; }
+.board.pills .seat-panel:is(.tier-short, .tier-mini) .seat-head { gap: 4px; }
+.board.pills .seat-panel.tier-mini .seat-head { padding: 0 3px; }
+.board.pills .seat-panel.tier-mini .chips { gap: 2px; }
+.board.pills .seat-panel.tier-mini .chip { padding: 0 5px; font-size: 0.64rem; letter-spacing: -0.01em; }
+.board.pills .seat-panel.tier-mini .chip .mini-card { margin-right: 2px; }
+/* Got it (Doodle, Wordle, Sudoku): a green rim, which still shows on a pill too narrow
+   for the mark; out of guesses or mistakes: dimmed. */
+:where(.board.strip) .seat-panel.got:not(.active):not(.winner) {
+  border-color: rgba(95, 214, 138, 0.75);
+  box-shadow: inset 0 1px 0 rgba(95, 214, 138, 0.15), 0 0 0 2px rgba(95, 214, 138, 0.12), 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.board.strip .seat-panel.done .seat-head { opacity: 0.6; }
+/* Wordle and Sudoku: the mini grid is the live news, so it stays; the marks go first. */
+.board.pills .seat-panel:is(.tier-short, .tier-mini) :is(.chip.got, .chip.out) { display: none; }
+.board.pills .seat-panel.tier-short :is(.wmini, .smini) { margin-right: 10px; }
+.board.pills .seat-panel.tier-mini :is(.wmini, .smini) { margin-right: 7px; }
+.board.sudoku.pills .seat-panel.tier-mini .chip.sprog { display: none; }
+/* Bingo: only the letters already won, so B-I-N-G-O fits a narrow pill as it fills. */
+.board.bingo .seat-panel.tier-mini .chip.word i:not(.on) { display: none; }
+.board.bingo .seat-panel.tier-mini .chip.word:not(:has(i.on)) { display: none; }
+.board.bingo .seat-panel.tier-mini .chip.ready { font-size: 0; }
+.board.bingo .seat-panel.tier-mini .chip.ready::after { content: '…'; font-size: 0.7rem; }
+.board.bingo .seat-panel.tier-mini .chip.ready.on::after { content: '✓'; }
+/* Literature: the team as a dot in its colour. */
+.board.pills .seat-panel.tier-mini .lit-team-chip { width: 10px; height: 10px; padding: 0; font-size: 0; }
+
+/* The scoreboard: every pill at full size, yours first. */
+.modal.scoreboard { width: min(440px, 94vw); }
+.sb-list.board {
+  position: static;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: visible;
+  background: none;
+  touch-action: auto;
+}
+.sb-list .seat-panel { position: relative; flex: none; width: 100%; height: var(--head); cursor: default; transition: none; }
+.sb-list .seat-panel.wbar, .sb-list .seat-panel.sbar { min-height: 44px; }
+
+
 /* ---------- phones: a thumb-sized top bar ---------- */
 #btn-more { display: none; }
 #btn-more.on { background: var(--fill-hover); }

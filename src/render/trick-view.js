@@ -3,7 +3,7 @@
 // front of whoever played it, and the local hand along the bottom.
 import { TableView, RATIO, TRAY_PAD, TRAY_GAP, AVATARS, div, setBox, offsetIn, clamp, r1 } from './view.js';
 import { cardImageURL, PLAYING_BACK } from './textures.js';
-import { pillHead, pillRows, pillWidth, mePill, markPresence } from './pill.js';
+import { pillHead, pillStrip, pillWidth, mePill, markPresence } from './pill.js';
 import { SUIT_ORDER } from '../callbridge/cards.js';
 import { DECK_STYLES, deckStyle, suitLook } from './deck-style.js';
 import { legalCards, trickWinner, bidState } from '../callbridge/rules.js';
@@ -85,7 +85,7 @@ export class TrickView extends TableView {
 
   // ---------- geometry ----------
 
-  // Opponents' bars across the top (two to a row on tall screens), the local bar
+  // Opponents' bars in one row across the top, the local bar
   // above the hand, and the trick in between.
   fit() {
     const { w, h } = this.size;
@@ -117,10 +117,9 @@ export class TrickView extends TableView {
     const pillW = pillWidth(small, W);
     const meW = pillW;
     const panels = [{ x: (w - meW) / 2, y: meBottom - head, w: meW, h: head }];
-    // Wide screens: one row of pills, or two once there are more than four opponents
-    // (online rooms seat up to eight), so names stay readable.
+    // Opponents in one row, however many: the trick gets the same room at any count.
     const top = ins.top + 6;
-    const rowsOf = pillRows({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW });
+    const rowsOf = pillStrip({ k, x0: (w - W) / 2, W, top, h: head, gap, pw: pillW });
     panels.push(...rowsOf.bars);
     const oppBottom = rowsOf.bottom;
 
@@ -152,6 +151,7 @@ export class TrickView extends TableView {
     this.root.style.setProperty('--side', '0px');
     this.root.classList.toggle('small', small);
     this.root.classList.remove('bars');
+    this.root.classList.add('strip');
   }
 
   handRows(cards, width, cw) {
@@ -221,14 +221,14 @@ export class TrickView extends TableView {
     panel.el.classList.toggle('den', state.den === i);
     panel.el.classList.toggle('compact', r.w < 240);
 
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const tricks = p.bid == null ? (p.won ? `${p.won}` : '–') : `${p.won}/${p.bid}`;
     // Judgement (kind 'judgement') wants the bid exactly, and has a dealer, not a den.
     const judgement = state.kind === 'judgement';
     const made = p.bid == null ? '' : (judgement ? exactBidState : bidState)(p.bid, p.won);
     const pill = judgement ? '<span class="den-pill" title="The dealer bids last">Dealer</span>' : '<span class="den-pill" title="The den calls trumps and leads first">Den</span>';
     const den = state.den === i ? pill : '';
-    const chips = `<span class="chip score" title="Score">${p.score < 0 ? `−${-p.score}` : p.score}<small> pts</small></span><span class="chip tricks ${made}" title="Tricks won / bid"><i class="mini-card"></i>${tricks}</span>`;
+    const chips = `<span class="chip score" title="Score">${p.score < 0 ? `−${-p.score}` : p.score}<small> pts</small></span><span class="chip key tricks ${made}" title="Tricks won / bid"><i class="mini-card"></i>${tricks}</span>`;
     const html = pillHead(p, { mine, extra: den, chips });
     if (html !== panel.html) {
       panel.head.innerHTML = html;

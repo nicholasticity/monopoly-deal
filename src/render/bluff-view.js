@@ -141,9 +141,9 @@ export class BluffView extends TrickView {
     panel.el.classList.toggle('active', state.current === i && (state.phase === 'play' || state.phase === 'call'));
     panel.el.classList.toggle('winner', state.phase === 'over' && state.winners.includes(p));
     panel.el.classList.toggle('compact', r.w < 240);
-    markPresence(panel.el, p);
+    markPresence(panel.el, p, mine ? Infinity : r.w);
     const lead = state.actor === i && state.phase !== 'over' && state.phase !== 'deal' ? '<span class="den-pill">Laid</span>' : '';
-    const count = mine && p.isHuman && state.phase !== 'over' ? '' : `<span class="chip" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
+    const count = mine && p.isHuman && state.phase !== 'over' ? '' : `<span class="chip key" title="Cards in hand"><i class="mini-card"></i>${p.hand.length}</span>`;
     const html = pillHead(p, { mine, extra: `${lead}`, chips: `${count}` });
     if (html !== panel.html) {
       panel.head.innerHTML = html;

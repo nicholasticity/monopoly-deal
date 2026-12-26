@@ -2,6 +2,7 @@
 // out where each card belongs from the game state; CSS transitions glide it there.
 import { cardImageURL, loadCardImage, isFlipped } from './textures.js';
 import * as R from '../game/rules.js';
+import { openScoreboard, closeScoreboard } from './pill.js';
 
 // Card elements are this size (px) and scaled to wherever they sit.
 const W0 = 200;
@@ -161,6 +162,12 @@ export class TableView {
       const armed = Date.now() - this.touchAt > 800 || this.armed;
       if (obj?.zone) this.handlers.click(obj.card, obj.zone, e.clientX, e.clientY, armed);
     });
+    // Games with one row of pills (.strip): a tap on any pill opens the scoreboard.
+    // Literature's pills pick who to ask while you're asking, so not then.
+    this.root.addEventListener('click', (e) => {
+      if (!this.game || !this.root.classList.contains('strip') || this.root.classList.contains('asking')) return;
+      if (e.target.closest('.seat-panel')) openScoreboard(this);
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
   }
@@ -184,6 +191,7 @@ export class TableView {
 
   // Empties the table once a game is over or left, so it doesn't look like it could go on.
   detach() {
+    closeScoreboard();
     this.clear();
     this.game = null;
     for (const p of this.panels) p.el.remove();
